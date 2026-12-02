@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Calc from '../calc';
-import { useTheme } from '../theme';
+import { toneColor, useTheme } from '../theme';
 import { rowsFor, useStore } from '../store';
 import { fmtDate, money, moneyShort, number, pct, signed } from '../format';
 import { FloatingAdd, Group, LargeTitle, ListRow, Muted, NavBar, Pill, SectionLabel } from '../components/ui';
@@ -81,6 +81,50 @@ function RatesPanel() {
   );
 }
 
+/** One column of the figures under a holding's name. */
+function Metric({ label, value, color, align }) {
+  const t = useTheme();
+  return (
+    <View style={{ flex: 1, alignItems: align || 'flex-start' }}>
+      <Text style={{ color: t.muted, fontSize: 11, letterSpacing: 0.3 }}>{label.toUpperCase()}</Text>
+      <Text style={{ color: color || t.text, fontSize: 14, fontWeight: '700', marginTop: 1 }} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+    </View>
+  );
+}
+
+/** A holding with what it cost, what it has returned and its XIRR, all visible without opening it. */
+function HoldingRow({ cat, row, precise, onPress }) {
+  const t = useTheme();
+  const { item, v } = row;
+  const sub = subtitle(cat, item);
+  const hasCost = v.invested > 0 && v.costKnown !== false;
+  const rate = row.xirr !== null && row.xirr !== undefined ? { label: 'XIRR', v: row.xirr }
+    : row.cagr !== null && row.cagr !== undefined ? { label: 'CAGR', v: row.cagr } : null;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${item[cat.titleKey]}, ${money(v.current)}`}
+      style={({ pressed }) => ({ backgroundColor: pressed ? t.surface2 : 'transparent' })}>
+      <View style={styles.hold}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }} numberOfLines={3}>{item[cat.titleKey]}</Text>
+            {sub ? <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 2 }} numberOfLines={1}>{sub}</Text> : null}
+          </View>
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={{ color: t.text, fontSize: 16, fontWeight: '700' }}>{money(v.current, precise)}</Text>
+            {hasCost && Math.abs(v.gain) > 0.5 ? <View style={{ marginTop: 3 }}><Pill value={v.gain}>{pct(row.gainPct, 1)}</Pill></View> : null}
+          </View>
+        </View>
+        <View style={[styles.metrics, { borderColor: t.line }]}>
+          <Metric label="Invested" value={hasCost ? money(v.invested, precise) : '—'} />
+          <Metric label="Returns" value={hasCost ? signed(v.gain, false, precise) : '—'} color={hasCost ? toneColor(t, v.gain) : t.muted} />
+          <Metric label={rate ? rate.label : 'Return'} value={rate ? pct(rate.v, 2) : hasCost ? pct(row.gainPct, 2) : '—'}
+            color={rate ? toneColor(t, rate.v) : hasCost ? toneColor(t, v.gain) : t.muted} align="flex-end" />
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
 export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImport }) {
   const t = useTheme();
   const { state } = useStore();
@@ -127,16 +171,7 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
             <SectionLabel>Holdings</SectionLabel>
             <Group>
               {rows.map((r) => (
-                <ListRow
-                  key={r.item.id}
-                  title={r.item[cat.titleKey]}
-                  subtitle={subtitle(cat, r.item)}
-                  value={money(r.v.current, precise)}
-                  pill={r.v.invested > 0 && Math.abs(r.v.gain) > 0.5 ? <Pill value={r.v.gain}>{pct(r.gainPct, 1)}</Pill> : null}
-                  chevron
-                  onPress={() => onOpen(r.item.id)}
-                  accessibilityLabel={`${r.item[cat.titleKey]}, ${money(r.v.current)}`}
-                />
+                <HoldingRow key={r.item.id} cat={cat} row={r} precise={precise} onPress={() => onOpen(r.item.id)} />
               ))}
             </Group>
           </>
@@ -164,6 +199,8 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
 }
 
 const styles = StyleSheet.create({
+  hold: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 12 },
+  metrics: { flexDirection: 'row', marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   search: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 16, marginTop: 14 },
   ratesHead: { flexDirection: 'row', alignItems: 'center', padding: 14 },
   rateInput: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 9, fontSize: 15 },

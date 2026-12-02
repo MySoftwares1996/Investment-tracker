@@ -292,3 +292,10 @@ test('a screenshot cut off in the middle of the purchase list keeps the figures 
   assert.equal(a.history.length, 0);
   assert.ok(a.warnings.some((w) => /cut off|could not be read|do not add up|does not add up/.test(w)));
 });
+
+test('a screen title glued to the name by OCR ("f Investment details") is not part of the name', () => {
+  const garbled = phoneText3.replace('( Investment details', 'f Investment details');
+  assert.equal(analyzeFundScreenshot(garbled).fields.name, 'ICICI Prudential Large Cap Fund Direct Growth');
+  const glued = phoneText3.replace('( Investment details\nICICI Prudential Large Cap Fund Direct', 'f Investment details ICICI Prudential Large Cap Fund Direct');
+  assert.equal(analyzeFundScreenshot(glued).fields.name, 'ICICI Prudential Large Cap Fund Direct Growth');
+});

@@ -110,7 +110,7 @@ const LABELS = [
   ['folio', /^folio\b/i],
 ];
 const STOP = /^(?:order\s*history|transactions?|sip\s*details|nav\s*history|similar|need\s*help)/i;
-const HEADER = /^\W*(?:holding|investment|fund|scheme|folio)\s*details/i;
+const HEADER = /^\W*(?:[A-Za-z]\s+)?(?:holding|investment|fund|scheme|folio)\s*details/i;
 const NAME_HINT = /\b(?:fund|plan|growth|direct|regular|index|etf|scheme|idcw|dividend|cap|elss|nifty|sensex)\b/i;
 const NAME_END = /^(?:invested\s+for\b|all\s+folios|folio\b|prime\s*verdict|cu?rr?ent\b|total\s*returns|1\s*d\b|x\s*irr\b|nav\b|units?\b)/i;
 
@@ -169,7 +169,9 @@ function findName(body) {
     });
     line.split(/\s+/).forEach((w) => seen.push(plain(w)));
   });
-  return words.length ? cleanName(words.join(' ')).replace(/\s*[>›]+\s*$/, '') : null;
+  // A screen title ('Investment details') is never part of the scheme name, even if OCR glued it on.
+  const name = words.join(' ').replace(/^(?:[A-Za-z]\s+)?(?:holding|investment|fund|scheme|folio)\s+details\s*/i, '');
+  return name ? cleanName(name).replace(/\s*[>›]+\s*$/, '') : null;
 }
 
 /** Purchases under "Transaction history", as raw tokens. Null when the list is not pure purchases. */
@@ -287,7 +289,12 @@ function analyzeFundScreenshot(input) {
   const lines = H.toLines(input);
   const allRows = toRows(lines);
   const hi = allRows.findIndex((r) => HEADER.test(r.text));
-  const rows = hi >= 0 ? allRows.slice(hi + 1) : allRows;
+  let rows = hi >= 0 ? allRows.slice(hi + 1) : allRows;
+  if (hi >= 0) {
+    // OCR sometimes glues the screen title and the first line of the name together: keep the rest.
+    const rest = allRows[hi].text.replace(/^\W*(?:[A-Za-z]\s+)?(?:holding|investment|fund|scheme|folio)\s*details\s*/i, '').trim();
+    if (/[A-Za-z]{3}/.test(rest)) rows = [{ text: rest, items: [{ text: rest }] }].concat(rows);
+  }
   const stopAt = rows.findIndex((r) => STOP.test(r.text));
   const body = stopAt >= 0 ? rows.slice(0, stopAt) : rows;
 
