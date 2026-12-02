@@ -40,8 +40,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # GitHub's Ubuntu runners ship with the Android SDK; just accept its licenses so
+      # Gradle can download any missing platform / build-tools / NDK on demand.
+      - name: Accept Android SDK licenses
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          "$SDKMANAGER" --version
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
 
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
