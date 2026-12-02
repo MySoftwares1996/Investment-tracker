@@ -9,6 +9,9 @@
  */
 const M = require('./marketPrices');
 
+/** A screen title glued on by an older import ("f Investment details HDFC Mid Cap …") is not part of the name. */
+const cleanScheme = (n) => String(n || '').replace(/^\W*(?:[A-Za-z]\s+)?(?:holding|investment|fund|scheme|folio)\s+details\s*/i, '').trim();
+
 const LINK_KEYS = ['symbol', 'schemeCode', 'schemeName', 'priceDate', 'navDate'];
 
 async function inBatches(list, size, fn) {
@@ -43,12 +46,12 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
       try {
         let code = it.schemeCode; let name = it.schemeName;
         if (!code) {
-          const hit = await M.findFund(it.scheme, fetchFn);
+          const hit = await M.findFund(cleanScheme(it.scheme), fetchFn);
           if (!hit) throw new Error('fund not found by name');
           code = hit.schemeCode; name = hit.schemeName;
         }
         const n = await M.fundNav(code, fetchFn);
-        patches.push({ catId: 'mf', id: it.id, patch: { nav: n.nav, schemeCode: code, schemeName: name || n.name || undefined, navDate: n.date || today } });
+        patches.push({ catId: 'mf', id: it.id, patch: { ...(cleanScheme(it.scheme) !== it.scheme ? { scheme: cleanScheme(it.scheme) } : {}), nav: n.nav, schemeCode: code, schemeName: name || n.name || undefined, navDate: n.date || today } });
         updated += 1;
       } catch (e) { failed.push({ name: it.scheme, why: e.message }); }
     });
@@ -78,4 +81,4 @@ function applyRefresh(state, res, now = new Date().toISOString()) {
   return { ...state, holdings, settings };
 }
 
-module.exports = { refreshPrices, applyRefresh, LINK_KEYS };
+module.exports = { refreshPrices, applyRefresh, LINK_KEYS, cleanScheme };

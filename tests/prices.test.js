@@ -99,3 +99,16 @@ test('no network: reports failures instead of throwing', async () => {
   assert.equal(res.updated, 0);
   assert.equal(res.failed.length, 1);
 });
+
+test('a fund saved with a screen title in its name is still found, and its name is cleaned', async () => {
+  const net = fakeNet([
+    [/mf\/search/, [{ schemeCode: 9, schemeName: 'HDFC Mid Cap Fund - Growth Option - Direct Plan' }]],
+    [/mf\/9$/, { meta: {}, data: [{ date: '01-12-2026', nav: '200' }] }],
+  ]);
+  const state = { settings: {}, holdings: { stocks: [], metals: [], mf: [{ id: 'f', scheme: 'f Investment details HDFC Mid Cap Fund Direct Growth' }] } };
+  const res = await refreshPrices(state, { fetchFn: net });
+  assert.equal(res.failed.length, 0);
+  const next = applyRefresh(state, res);
+  assert.equal(next.holdings.mf[0].scheme, 'HDFC Mid Cap Fund Direct Growth');
+  assert.equal(next.holdings.mf[0].nav, 200);
+});
