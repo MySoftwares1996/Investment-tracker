@@ -125,6 +125,6 @@ const CATEGORIES = [
 ];
 
 /** Icons the bottom tab bar can draw (see src/components/TabIcon.js), including the Dashboard's. */
-const TAB_ICONS = ['dashboard', 'stocks', 'funds', 'gold', 'property', 'epf', 'others'];
+const TAB_ICONS = ['dashboard', 'stocks', 'funds', 'gold', 'property', 'epf', 'others', 'camera'];
 
 module.exports = { CATEGORIES, OTHER_TYPES, CONTRIBUTORY, TAB_ICONS };

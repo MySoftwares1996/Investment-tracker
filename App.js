@@ -2,11 +2,9 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Modal, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import Calc from './src/calc';
 import { CATEGORIES } from './src/categories';
-import { palettes, ThemeContext, toneColor, useTheme } from './src/theme';
-import { countHoldings, emptyState, rowsFor, sampleData, StoreProvider, useStore } from './src/store';
-import { moneyShort, pct } from './src/format';
+import { palettes, ThemeContext, useTheme } from './src/theme';
+import { countHoldings, emptyState, sampleData, StoreProvider, useStore } from './src/store';
 import { exportBackup, exportCSV, pickBackup } from './src/backup';
 import { pickScreenshots, readStockScreenshot } from './src/importer/ocr';
 import { buildStockTarget } from './src/importer/targets';
@@ -14,32 +12,44 @@ import { checkAndDownload, describeRunning, restartApp, useUpdateState } from '.
 import Dashboard from './src/screens/Dashboard';
 import CategoryScreen from './src/screens/CategoryScreen';
 import HoldingForm from './src/components/HoldingForm';
-import BottomTabBar, { useKeyboardVisible } from './src/components/BottomTabBar';
+import DetailScreen from './src/screens/DetailScreen';
+import MoreScreen from './src/screens/MoreScreen';
+import BottomTabBar from './src/components/BottomTabBar';
 import AddMenu from './src/components/AddMenu';
+import { Group, ListRow } from './src/components/ui';
 
+// Bottom tabs and the asset type each one shows.
+const TAB_CAT = { stocks: 'stocks', funds: 'mf', gold: 'metals' };
+const CAT_TAB = { stocks: 'stocks', mf: 'funds', metals: 'gold' };
+
+/** The ⋯ sheet on Home: the same tools as the More tab. */
 function Menu({ visible, onClose, onAction, themePref, updateHint }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const Item = ({ label, action, danger, hint }) => (
-    <Pressable accessibilityRole="button" onPress={() => { onClose(); setTimeout(() => onAction(action), 250); }}
-      style={({ pressed }) => [styles.menuItem, { backgroundColor: pressed ? t.surface2 : 'transparent', borderColor: t.line }]}>
-      <Text style={{ color: danger ? t.neg : t.text, fontSize: 16 }}>{label}</Text>
-      {hint ? <Text style={{ color: t.muted, fontSize: 12, marginTop: 2 }}>{hint}</Text> : null}
-    </Pressable>
+  const item = (title, action, extra = {}) => (
+    <ListRow title={title} chevron onPress={() => { onClose(); setTimeout(() => onAction(action), 250); }} {...extra} />
   );
   const themeLabel = themePref === 'dark' ? 'Dark' : themePref === 'light' ? 'Light' : 'System';
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={[styles.backdrop, { backgroundColor: t.overlay }]} onPress={onClose}>
-        <Pressable style={[styles.sheet, { backgroundColor: t.surface, paddingBottom: insets.bottom + 8 }]} onPress={() => {}}>
+        <Pressable style={[styles.sheet, { backgroundColor: t.bg, paddingBottom: insets.bottom + 12 }]} onPress={() => {}}>
           <View style={[styles.grabber, { backgroundColor: t.line }]} />
-          <Item label="Back up data" hint="Save a JSON file to Drive, email, WhatsApp…" action="backup" />
-          <Item label="Restore from backup" hint="Replace data on this phone with a backup file" action="restore" />
-          <Item label="Export all as CSV" hint="Open in Excel or Google Sheets" action="csvAll" />
-          <Item label={`Theme: ${themeLabel}`} hint="Tap to switch System → Light → Dark" action="theme" />
-          <Item label="Check for updates" hint={updateHint} action="update" />
-          <Item label="Load sample data" action="sample" />
-          <Item label="Clear all data" action="clear" danger />
+          <Group>
+            {item('Back up data', 'backup', { subtitle: 'Save a file to Drive, email or WhatsApp' })}
+            {item('Restore from backup', 'restore')}
+            {item('Export all as CSV', 'csvAll', { subtitle: 'Open in Excel or Google Sheets' })}
+          </Group>
+          <View style={{ height: 14 }} />
+          <Group>
+            {item('Appearance', 'theme', { value: themeLabel })}
+            {item('Check for updates', 'update', { subtitle: updateHint })}
+            {item('Load sample data', 'sample')}
+          </Group>
+          <View style={{ height: 14 }} />
+          <Group>
+            <ListRow title="Clear all data" destructive onPress={() => { onClose(); setTimeout(() => onAction('clear'), 250); }} />
+          </Group>
         </Pressable>
       </Pressable>
     </Modal>
@@ -50,23 +60,34 @@ function Main() {
   const { state, prefs, ready, saveError, setPrefs, replaceAll } = useStore();
   const system = useColorScheme();
   const theme = palettes[prefs.theme || (system === 'dark' ? 'dark' : 'light')];
-  const [tab, setTab] = useState('dashboard');
+  // Navigation: one of five tabs, plus screens pushed on top (a list, then one holding).
+  const [tab, setTab] = useState('home');
+  const [stack, setStack] = useState([]);
   const [form, setForm] = useState(null);
   const [queue, setQueue] = useState([]); // screenshot imports waiting for review
   const [busy, setBusy] = useState(null);
   const [menu, setMenu] = useState(false);
   const [addMenu, setAddMenu] = useState(false);
-  const keyboard = useKeyboardVisible();
   const insets = useSafeAreaInsets();
   const { isUpdatePending } = useUpdateState();
 
+  const goTab = (id) => { setTab(id); setStack([]); };
+  const push = (screen) => setStack((s) => [...s, screen]);
+  const pop = () => setStack((s) => s.slice(0, -1));
+  /** Show a whole asset type: on its own tab when it has one, otherwise under More. */
+  const showCat = (catId) => {
+    if (CAT_TAB[catId]) goTab(CAT_TAB[catId]);
+    else { setTab('more'); setStack([{ type: 'category', catId }]); }
+  };
+
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (tab !== 'dashboard') { setTab('dashboard'); return true; }
+      if (stack.length) { pop(); return true; }
+      if (tab !== 'home') { goTab('home'); return true; }
       return false;
     });
     return () => sub.remove();
-  }, [tab]);
+  });
 
   useEffect(() => { if (saveError) Alert.alert('Storage problem', saveError); }, [saveError]);
 
@@ -93,7 +114,7 @@ function Main() {
         const first = failed[0];
         if (first && first.error) {
           // The text reader itself failed: that is an app problem, not a bad screenshot.
-          Alert.alert('Text recognition failed', `${first.error}\n\nThis is a problem inside the app, not with your screenshot. You can still add the stock with + Add stock.`);
+          Alert.alert('Text recognition failed', `${first.error}\n\nThis is a problem inside the app, not with your screenshot. You can still add the stock by hand with +.`);
         } else {
           const missing = first && first.analysis ? first.analysis.missing.join(', ') : '';
           Alert.alert(
@@ -103,7 +124,7 @@ function Main() {
         }
         return;
       }
-      setTab('stocks');
+      goTab('stocks');
       showNext(good.map((r, i) => buildStockTarget(state, r.analysis, { index: i + 1, total: good.length })));
       if (failed.length) {
         Alert.alert(`${failed.length} screenshot${failed.length > 1 ? 's' : ''} skipped`, 'They did not look like a stock holding-details page, or the text could not be read.');
@@ -115,7 +136,7 @@ function Main() {
   };
 
   const loadSample = () => {
-    const go = () => { replaceAll(sampleData()); setTab('dashboard'); };
+    const go = () => { replaceAll(sampleData()); goTab('home'); };
     if (countHoldings(state) === 0) return go();
     Alert.alert('Load sample data?', 'This replaces your current data. Back up first if you want to keep it.', [
       { text: 'Cancel', style: 'cancel' }, { text: 'Replace', style: 'destructive', onPress: go },
@@ -127,7 +148,7 @@ function Main() {
       const next = await pickBackup();
       if (!next) return;
       const n = countHoldings(next);
-      const apply = () => { replaceAll(next); setTab('dashboard'); Alert.alert('Restored', `${n} holdings restored.`); };
+      const apply = () => { replaceAll(next); goTab('home'); Alert.alert('Restored', `${n} holdings restored.`); };
       if (countHoldings(state) === 0) return apply();
       Alert.alert('Restore backup?', `Replace your current ${countHoldings(state)} holdings with ${n} holdings from the backup?`, [
         { text: 'Cancel', style: 'cancel' }, { text: 'Replace', style: 'destructive', onPress: apply },
@@ -158,13 +179,13 @@ function Main() {
               { text: 'Later', style: 'cancel' }, { text: 'Restart now', onPress: () => restartApp() },
             ]);
           } else {
-            Alert.alert("Couldn't check for updates", r.message + '\n\nCheck your internet connection and try again.');
+            Alert.alert("Couldn't check for updates", r.message);
           }
           break;
         }
         case 'clear':
           Alert.alert('Clear all data?', 'This deletes every holding and setting on this phone. Back up first if you want to keep them.', [
-            { text: 'Cancel', style: 'cancel' }, { text: 'Delete everything', style: 'destructive', onPress: () => { replaceAll(emptyState()); setTab('dashboard'); } },
+            { text: 'Cancel', style: 'cancel' }, { text: 'Delete everything', style: 'destructive', onPress: () => { replaceAll(emptyState()); goTab('home'); } },
           ]);
           break;
         default:
@@ -174,25 +195,66 @@ function Main() {
     }
   };
 
-  const totals = Calc.summarize(CATEGORIES.map((c) => Calc.summarize(rowsFor(state, c).map((r) => r.v))));
-  const cat = CATEGORIES.find((c) => c.id === tab);
+  // ---- which screen is showing
+  const top = stack[stack.length - 1];
+  const catById = (id) => CATEGORIES.find((c) => c.id === id);
+  const themeLabel = prefs.theme === 'dark' ? 'Dark' : prefs.theme === 'light' ? 'Light' : 'System';
+  const rootLabel = tab === 'home' ? 'Portfolio' : tab === 'more' ? 'More' : catById(TAB_CAT[tab]).label;
+  const backLabel = (index) => {
+    if (index === 0) return rootLabel;
+    const below = stack[index - 1];
+    return below.type === 'category' ? catById(below.catId).label : rootLabel;
+  };
+
+  let screen;
+  if (!ready) {
+    screen = <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={theme.accent} /></View>;
+  } else if (top && top.type === 'detail') {
+    const cat = catById(top.catId);
+    const item = state.holdings[cat.id].find((x) => x.id === top.id);
+    screen = (
+      <DetailScreen
+        key={top.id}
+        cat={cat}
+        id={top.id}
+        back={backLabel(stack.length - 1)}
+        onBack={pop}
+        onEdit={() => setForm({ catId: cat.id, id: top.id })}
+        onDuplicate={() => { if (item) { const { id, createdAt, updatedAt, ...rest } = item; setForm({ catId: cat.id, prefill: rest }); } }}
+        onClosed={pop}
+      />
+    );
+  } else if (top && top.type === 'category') {
+    const cat = catById(top.catId);
+    screen = (
+      <CategoryScreen key={`s-${cat.id}`} cat={cat} back={backLabel(stack.length - 1)} onBack={pop}
+        onOpen={(id) => push({ type: 'detail', catId: cat.id, id })} onAdd={() => setForm({ catId: cat.id })} onImport={importScreenshots} />
+    );
+  } else if (tab === 'home') {
+    screen = (
+      <Dashboard
+        onOpenCat={(id) => push({ type: 'category', catId: id })}
+        onMenu={() => setMenu(true)}
+        onAdd={() => setAddMenu(true)}
+        onLoadSample={loadSample}
+        onRestore={restore}
+        onImport={importScreenshots}
+      />
+    );
+  } else if (tab === 'more') {
+    screen = <MoreScreen onOpenCat={(id) => push({ type: 'category', catId: id })} onAction={onAction} themeLabel={themeLabel} updateHint={describeRunning()} />;
+  } else {
+    const cat = catById(TAB_CAT[tab]);
+    screen = (
+      <CategoryScreen key={`t-${cat.id}`} cat={cat} onOpen={(id) => push({ type: 'detail', catId: cat.id, id })}
+        onAdd={() => setForm({ catId: cat.id })} onImport={importScreenshots} />
+    );
+  }
 
   return (
     <ThemeContext.Provider value={theme}>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
-        <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.appTitle, { color: theme.text }]}>{cat ? cat.label : 'Investment Tracker'}</Text>
-            <Text style={{ color: theme.muted, fontSize: 13 }}>
-              Net worth <Text style={{ color: theme.text, fontWeight: '700' }}>{moneyShort(totals.net)}</Text>
-              {totals.invested > 0 ? <Text style={{ color: toneColor(theme, totals.gain) }}>  {pct(totals.gainPct, 1)}</Text> : null}
-            </Text>
-          </View>
-          <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="Menu" hitSlop={10} style={[styles.menuBtn, { backgroundColor: theme.surface2 }]}>
-            <Text style={{ color: theme.text, fontSize: 20, lineHeight: 22 }}>⋯</Text>
-          </Pressable>
-        </View>
         {isUpdatePending ? (
           <Pressable onPress={() => restartApp()} accessibilityRole="button" accessibilityLabel="Restart to install the downloaded update"
             style={[styles.updateBar, { backgroundColor: theme.accent }]}>
@@ -200,22 +262,8 @@ function Main() {
             <Text style={{ color: theme.accentInk, fontWeight: '700' }}>Restart ›</Text>
           </Pressable>
         ) : null}
-        <View style={{ flex: 1 }}>
-          {!ready ? (
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={theme.accent} /></View>
-          ) : cat ? (
-            <CategoryScreen key={cat.id} cat={cat} onOpenForm={setForm} />
-          ) : (
-            <Dashboard onGoto={setTab} onLoadSample={loadSample} onRestore={restore} onImport={() => { setTab('stocks'); importScreenshots(); }} />
-          )}
-          {ready && !keyboard ? (
-            <Pressable onPress={() => setAddMenu(true)} accessibilityRole="button" accessibilityLabel="Add"
-              style={({ pressed }) => [styles.fab, { backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1 }]}>
-              <Text style={{ color: theme.accentInk, fontSize: 32, lineHeight: 34, fontWeight: '300' }}>+</Text>
-            </Pressable>
-          ) : null}
-        </View>
-        <BottomTabBar tab={tab} onChange={setTab} />
+        <View style={{ flex: 1 }}>{screen}</View>
+        {top && top.type === 'detail' ? null : <BottomTabBar tab={tab} onChange={goTab} />}
       </View>
       <HoldingForm target={form} onClose={closeForm} />
       <Modal visible={!!busy} transparent animationType="fade" onRequestClose={() => {}}>
@@ -227,8 +275,8 @@ function Main() {
           </View>
         </View>
       </Modal>
-      <AddMenu visible={addMenu} currentCat={cat ? cat.id : null} onClose={() => setAddMenu(false)}
-        onAdd={(catId) => { setTab(catId); setForm({ catId }); }} onImport={importScreenshots} />
+      <AddMenu visible={addMenu} currentCat={null} onClose={() => setAddMenu(false)}
+        onAdd={(catId) => { showCat(catId); setForm({ catId }); }} onImport={importScreenshots} />
       <Menu visible={menu} onClose={() => setMenu(false)} onAction={onAction} themePref={prefs.theme} updateHint={describeRunning()} />
     </ThemeContext.Provider>
   );
@@ -245,15 +293,10 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
-  appTitle: { fontSize: 22, fontWeight: '800' },
-  menuBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   backdrop: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingTop: 8 },
-  grabber: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 6 },
-  fab: { position: 'absolute', right: 16, bottom: 16, width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
+  sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 8 },
+  grabber: { width: 40, height: 5, borderRadius: 3, alignSelf: 'center', marginBottom: 14 },
   updateBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
   busy: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  busyBox: { borderRadius: 16, paddingVertical: 24, paddingHorizontal: 32, alignItems: 'center' },
-  menuItem: { paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  busyBox: { borderRadius: 18, paddingVertical: 24, paddingHorizontal: 32, alignItems: 'center' },
 });

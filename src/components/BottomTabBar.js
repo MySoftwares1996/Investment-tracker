@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CATEGORIES } from '../categories';
 import { useTheme } from '../theme';
 import TabIcon from './TabIcon';
 
+/** The five bottom tabs. Property, EPFO and other investments live under More. */
 export const TABS = [
-  { id: 'dashboard', label: 'Dashboard', tab: 'Home', icon: 'dashboard', colorKey: 'accent' },
-  ...CATEGORIES.map((c) => ({ id: c.id, label: c.label, tab: c.tab, icon: c.icon, colorKey: c.colorKey })),
+  { id: 'home', label: 'Home', icon: 'dashboard' },
+  { id: 'stocks', label: 'Stocks', icon: 'stocks' },
+  { id: 'funds', label: 'Funds', icon: 'funds' },
+  { id: 'gold', label: 'Gold', icon: 'gold' },
+  { id: 'more', label: 'More', icon: 'others' },
 ];
 
 /** True while the on-screen keyboard is open. */
@@ -21,21 +24,16 @@ export function useKeyboardVisible() {
   return visible;
 }
 
-/** Bottom navigation: Home plus one tab per asset class, all one tap away. */
 export default function BottomTabBar({ tab, onChange }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardVisible();
-  // Typing in a search box or price field: give the space back.
   if (keyboard) return null;
   return (
-    <View
-      accessibilityRole="tablist"
-      style={[styles.bar, { backgroundColor: t.surface, borderColor: t.line, paddingBottom: insets.bottom + 4 }]}
-    >
+    <View accessibilityRole="tablist" style={[styles.bar, { backgroundColor: t.bar, borderColor: t.line, paddingBottom: insets.bottom + 2 }]}>
       {TABS.map((x) => {
         const active = x.id === tab;
-        const color = t[x.colorKey];
+        const color = active ? t.accent : t.muted;
         return (
           <Pressable
             key={x.id}
@@ -43,18 +41,10 @@ export default function BottomTabBar({ tab, onChange }) {
             accessibilityRole="tab"
             accessibilityLabel={x.label}
             accessibilityState={{ selected: active }}
-            style={({ pressed }) => [styles.item, { opacity: pressed ? 0.6 : 1 }]}
+            style={({ pressed }) => [styles.item, { opacity: pressed ? 0.5 : 1 }]}
           >
-            <View style={[styles.pill, { backgroundColor: active ? `${color}26` : 'transparent' }]}>
-              <TabIcon name={x.icon} color={active ? color : t.muted} size={22} />
-            </View>
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[styles.label, { color: active ? t.text : t.muted, fontWeight: active ? '700' : '500' }]}
-            >
-              {x.tab}
-            </Text>
+            <TabIcon name={x.icon} color={color} size={25} />
+            <Text style={{ color, fontSize: 10.5, fontWeight: active ? '700' : '500', marginTop: 2 }}>{x.label}</Text>
           </Pressable>
         );
       })}
@@ -63,8 +53,6 @@ export default function BottomTabBar({ tab, onChange }) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 6, paddingHorizontal: 2 },
+  bar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 7 },
   item: { flex: 1, alignItems: 'center', minWidth: 0 },
-  pill: { width: 44, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
-  label: { fontSize: 10, maxWidth: '100%', paddingHorizontal: 1 },
 });

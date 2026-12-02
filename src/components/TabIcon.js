@@ -61,6 +61,14 @@ export default function TabIcon({ name, color, size = 24 }) {
         </>
       );
       break;
+    case 'camera':
+      body = (
+        <>
+          <Path d="M4 8h3l2-3h6l2 3h3v11H4z" {...line} />
+          <Circle cx="12" cy="13" r="3.5" {...line} />
+        </>
+      );
+      break;
     default: // 'others': three dots
       body = (
         <>
