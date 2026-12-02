@@ -419,12 +419,14 @@ const scoreOf = (a, repairs) => a.checks.filter((c) => c.ok).length * 10 + a.con
  * listed in `warnings` so the user can see them. Works for any analyzer that returns
  * { checks, warnings, consistentLots }.
  */
-function analyzeWithRepair(input, analyzeOnce) {
+function analyzeWithRepair(input, analyzeOnce, options = {}) {
   const lines = toLines(input);
   let best = analyzeOnce(lines);
   if (allPass(best)) return best;
 
-  const cands = candidateTokens(lines);
+  // Only lines above `stopAt` (e.g. a transaction list) are worth repairing; it also keeps the search small.
+  const stop = options.stopAt ? lines.findIndex((l) => options.stopAt.test(String(l.text))) : -1;
+  const cands = candidateTokens(stop >= 0 ? lines.slice(0, stop) : lines);
   let picked = [];
   let bestScore = scoreOf(best, 0);
   for (let round = 0; round < 8 && !allPass(best); round++) {
@@ -473,6 +475,6 @@ function toStockHolding(a) {
 }
 
 module.exports = {
-  analyzeHoldingScreenshot, analyzeWithRepair, toStockHolding, toRows, toLines, extractDate, parseNumber, numbersIn, signedNumbers,
+  analyzeHoldingScreenshot, analyzeWithRepair, extractDate, toStockHolding, toRows, toLines, parseNumber, numbersIn, signedNumbers,
   parseCurrentInvested, labelledNumbers, cleanName, close, isStop,
 };

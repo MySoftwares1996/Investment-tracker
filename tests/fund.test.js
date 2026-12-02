@@ -113,3 +113,63 @@ test('empty and junk input never throws', () => {
   assert.equal(analyzeFundScreenshot('').ok, false);
   assert.equal(analyzeFundScreenshot(null).ok, false);
 });
+
+// ---- a real fund page ("Investment details"): two-line name beside a logo, ₹ read as R / #,
+// "Invested for 10 months" above the figures, "Redeemable units", figures rounded to whole rupees,
+// and a transaction history.
+const real = require('./fixtures/fund-details.ocr.json');
+const { analyzeScreenshot } = require('../src/importer/index.js');
+
+test('real fund page: every field is read and all checks pass', () => {
+  const a = analyzeFundScreenshot(real);
+  assert.equal(a.ok, true);
+  const f = a.fields;
+  assert.equal(f.name, 'Motilal Oswal Diversified Equity Flexicap Passive FoF Direct Growth');
+  assert.equal(f.current, 10746);
+  assert.equal(f.invested, 9881); // not 10, from "Invested for 10 months"
+  assert.equal(f.returns, 865);
+  assert.equal(f.returnsPct, 8.75);
+  assert.equal(f.xirr, 10.88);
+  assert.equal(f.nav, 10.9346);
+  assert.equal(f.avgNav, 10.05);
+  assert.equal(f.units, 982.734);
+  assert.equal(f.folio, '910154164106');
+  assert.equal(a.confidence, 'verified');
+  assert.ok(a.checks.length >= 6 && a.checks.every((c) => c.ok), JSON.stringify(a.checks));
+  assert.deepEqual(a.warnings, []);
+});
+
+test('real fund page: the purchase list reconciles to the units and invested amount', () => {
+  const a = analyzeFundScreenshot(real);
+  assert.equal(a.history.length, 5);
+  assert.ok(a.checks.some((c) => c.id === 'historyUnits' && c.ok));
+  assert.ok(a.checks.some((c) => c.id === 'historyCost' && c.ok));
+  assert.equal(a.fields.startDate, '2026-01-22'); // earliest purchase
+  const item = toFundHolding(a);
+  assert.equal(item.units, 982.734);
+  assert.equal(item.nav, 10.9346);
+  assert.equal(item.startDate, '2026-01-22');
+  assert.equal(item.folio, '910154164106');
+});
+
+test('real fund page: the misreads seen on a real phone (₹ as 7) are repaired and reported', () => {
+  const bad = real.map((l) => ({ ...l, text: l.text.replace(/^\+865\.00\(/, '+7865.00(').replace(/^#10\.9346$/, '710.9346').replace(/^R9,881$/, '79,881') }));
+  const a = analyzeFundScreenshot(bad);
+  assert.equal(a.fields.returns, 865);
+  assert.equal(a.fields.nav, 10.9346);
+  assert.equal(a.fields.invested, 9881);
+  assert.equal(a.confidence, 'verified');
+  assert.ok(a.warnings.some((w) => /Corrected 3 amounts/.test(w)), a.warnings.join(' | '));
+});
+
+test('real fund page: a wrong unit count is caught by the purchase history and the NAV check', () => {
+  const bad = real.map((l) => (l.text === '982.734' ? { ...l, text: '952.734' } : l));
+  const a = analyzeFundScreenshot(bad);
+  assert.equal(a.confidence, 'review');
+  assert.ok(a.checks.some((c) => c.id === 'historyUnits' && !c.ok));
+});
+
+test('auto-detect: the real fund page is a fund, the real stock page is a stock', () => {
+  assert.equal(analyzeScreenshot(real).kind, 'mf');
+  assert.equal(analyzeScreenshot(require('./fixtures/holding-details.ocr.json')).kind, 'stocks');
+});

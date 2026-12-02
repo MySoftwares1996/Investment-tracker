@@ -13,19 +13,19 @@ const Calc = require('./../calc');
 const { money } = require('./../format');
 const H = require('./holdingScreenshot');
 
-const { toRows, numbersIn, signedNumbers, parseCurrentInvested, cleanName, close, analyzeWithRepair } = H;
+const { toRows, numbersIn, signedNumbers, parseCurrentInvested, cleanName, close, analyzeWithRepair, extractDate } = H;
 
 const LABELS = [
   ['avgNav', /^(?:avg\.?|average)\s*(?:buy\s*)?(?:nav|price)\b/i],
   ['nav', /^(?:current\s*|latest\s*|today'?s\s*)?nav\b/i],
-  ['units', /^(?:total\s*|balance\s*|available\s*)?units?\b/i],
+  ['units', /^(?:total\s*|balance\s*|available\s*|redeemable\s*|current\s*)?units?\b/i],
   ['returns', /^(?:total\s*|unrealis?ed\s*)?(?:returns?|gain|p\s*&?\s*l)\b/i],
   ['xirr', /^x\s*irr\b/i],
-  ['currentValue', /^(?:current|present|market)\s*(?:value\b|(?=[₹\d]))/i],
-  ['invested', /^(?:total\s*)?invested(?:\s*amount|\s*value)?\b/i],
+  ['currentValue', /^(?:current|present|market)\s*(?:value\b|(?=[₹\d])|$)/i],
+  ['invested', /^(?:total\s*)?invested(?:\s*amount|\s*value)?\b(?!\s*for\b)/i],
   ['folio', /^folio\b/i],
 ];
-const STOP = /^(?:order\s*history|transactions?|sip\s*details|nav\s*history|similar|need\s*help|redeem|invest\s*more|sip\b)/i;
+const STOP = /^(?:order\s*history|transactions?|sip\s*details|nav\s*history|similar|need\s*help)/i;
 
 function labelOf(text) {
   for (const [key, re] of LABELS) if (re.test(text)) return key;
@@ -42,8 +42,44 @@ function valuesFor(rows, i, re) {
   return nums;
 }
 
-const HEADER = /^(?:holding|investment|fund|scheme|folio)\s*details/i;
+const HEADER = /^\W*(?:holding|investment|fund|scheme|folio)\s*details/i;
 const NAME_HINT = /\b(?:fund|plan|growth|direct|regular|index|etf|scheme|idcw|dividend|cap|elss|nifty|sensex)\b/i;
+
+/** The longest piece of text in a row: logo fragments next to a title are shorter than the title. */
+const mainText = (row) => (row.items && row.items.length > 1
+  ? row.items.reduce((best, i) => (i.text.length > best.length ? i.text : best), '')
+  : row.text);
+
+/** Where the scheme name ends and the figures begin. */
+const NAME_END = /^(?:invested\s+for\b|folio\b|prime\s*verdict|cu?rr?ent\b|total\s*returns|1\s*d\b|x\s*irr\b|nav\b|units?\b)/i;
+
+/** Purchases listed under "Transaction history": [{ date, amount, units, price }], or null if unusable. */
+function parseHistory(rows) {
+  const hi = rows.findIndex((r) => /^transaction\s*history/i.test(r.text));
+  if (hi < 0) return null;
+  const entries = [];
+  let cur = null;
+  for (let i = hi + 1; i < rows.length; i++) {
+    const text = rows[i].text;
+    if (/^(?:invest\s*more|similar|need\s*help)/i.test(text)) break;
+    const m = text.match(/^(invested|redeemed|redemption|switch\w*|sip)\b(.*)$/i);
+    if (m) { cur = { kind: m[1].toLowerCase(), rest: m[2] }; entries.push(cur); } else if (cur) cur.rest += ' ' + text;
+  }
+  if (!entries.length) return null;
+  // Redemptions and switches would need different arithmetic; only reconcile pure purchase lists.
+  if (entries.some((e) => e.kind !== 'invested' && e.kind !== 'sip')) return null;
+  return entries.map((e) => {
+    let rest = e.rest;
+    const date = extractDate(rest);
+    if (date) rest = rest.replace(date.text, ' ');
+    const u = rest.match(/(\d[\d,.]*)\s*units?\s*\/?\s*\D{0,2}(\d[\d,.]*)\s*nav/i);
+    let units = null;
+    let price = null;
+    if (u) { units = numbersIn(u[1])[0]; price = numbersIn(u[2])[0]; rest = rest.replace(u[0], ' '); }
+    const amount = numbersIn(rest)[0];
+    return { date: date ? date.iso : null, amount: amount === undefined ? null : amount, units: units === undefined ? null : units, price: price === undefined ? null : price };
+  });
+}
 
 function analyzeOnce(lines) {
   const allRows = toRows(lines);
@@ -54,12 +90,23 @@ function analyzeOnce(lines) {
 
   const f = { name: null, current: null, invested: null, returns: null, returnsPct: null, xirr: null, units: null, nav: null, avgNav: null, folio: null };
 
-  // Name: the first row that looks like a scheme name and is not a labelled figure.
-  const firstLabel = body.findIndex((r) => labelOf(r.text) || /^cu?rr?ent\b/i.test(r.text));
-  const before = firstLabel >= 0 ? body.slice(0, firstLabel) : body.slice(0, 3);
-  const nameRow = before.find((r) => NAME_HINT.test(r.text) && /[A-Za-z]{3}/.test(r.text))
-    || before.find((r) => /[A-Za-z]{4}/.test(r.text) && !/\d{3,}/.test(r.text));
-  if (nameRow) f.name = cleanName(nameRow.text);
+  // Name: the rows above the first labelled figure. Names often wrap over two lines, and a logo
+  // with its own text sits to the left of them, so keep only text aligned with the first line.
+  const nameEnd = body.findIndex((r) => NAME_END.test(mainText(r)) || labelOf(mainText(r)));
+  const candidates = nameEnd >= 0 ? body.slice(0, nameEnd) : body.slice(0, 3);
+  const positioned = candidates.length > 0 && candidates.every((r) => r.items && r.items.every((i) => i.box));
+  let parts;
+  if (positioned) {
+    const first = candidates.find((r) => /[A-Za-z]{3}/.test(mainText(r)));
+    const edge = first ? first.items.reduce((b, i) => (i.text.length > b.text.length ? i : b)).box.left : 0;
+    parts = candidates
+      .map((r) => r.items.find((i) => Math.abs(i.box.left - edge) <= 24))
+      .filter((i) => i && /[A-Za-z]{3}/.test(i.text) && !/\d{4,}/.test(i.text))
+      .map((i) => i.text);
+  } else {
+    parts = candidates.map(mainText).filter((t) => /[A-Za-z]{3}/.test(t) && !/\d{4,}/.test(t));
+  }
+  if (parts.length) f.name = cleanName(parts.slice(0, 3).join(' ')).replace(/\s*[>›]+\s*$/, '');
 
   // "Current  Invested" side by side with both figures on the next row.
   if (body.some((r) => /^cu?rr?ent\b.*\binvested\b/i.test(r.text))) {
@@ -71,7 +118,7 @@ function analyzeOnce(lines) {
     const key = labelOf(row.text);
     if (!key) return;
     const re = LABELS.find((l) => l[0] === key)[1];
-    if (key === 'folio') { const m = row.text.match(/folio[^\d]*(\d[\d/ -]{3,})/i); if (m && !f.folio) f.folio = m[1].trim(); return; }
+    if (key === 'folio') { const m = row.text.match(/folio\W*(?:n[o0]\b\W*)?(\d[\d/-]{4,})/i); if (m && !f.folio) f.folio = m[1].trim(); return; }
     const nums = valuesFor(body, i, re);
     if (!nums.length) return;
     if (key === 'nav' && f.nav === null) f.nav = Math.abs(nums[0]);
@@ -82,6 +129,11 @@ function analyzeOnce(lines) {
     else if (key === 'invested' && f.invested === null) f.invested = Math.abs(nums[0]);
     else if (key === 'currentValue' && f.current === null) f.current = Math.abs(nums[0]);
   });
+  if (f.folio === null) {
+    const fr = allRows.find((r) => /folio/i.test(r.text));
+    const m = fr && fr.text.match(/folio\W*(?:n[o0]\b\W*)?(\d[\d/-]{4,})/i);
+    if (m) f.folio = m[1].trim();
+  }
 
   // Fill gaps from the other figures so one unreadable value does not lose the fund.
   const warnings = [];
@@ -96,31 +148,52 @@ function analyzeOnce(lines) {
   if (invested === null) missing.push('invested amount');
 
   // ------------------------------------------------------------ checks ----
+  // Apps often show current value and invested amount rounded to whole rupees, so allow for that.
+  const whole = (v) => (Number.isInteger(v) ? 1 : 0);
   const checks = [];
   const add = (id, ok, pass, fail) => checks.push({ id, ok, text: ok ? pass : fail });
   if (units && nav && current !== null) {
     const calc = units * nav;
-    add('value', close(calc, current, 0.6 + units * 0.0051),
+    add('value', close(calc, current, 0.6 + units * 0.0051 + 0.5 * whole(current)),
       `Units × NAV = current value (${money(calc, true)})`,
       `Units ${units} × NAV ${money(nav, true)} = ${money(calc, true)}, but the screen shows current value ${money(current, true)}`);
   }
   if (current !== null && invested !== null && f.returns !== null) {
     const calc = current - invested;
-    add('returns', close(calc, f.returns, 0.03),
+    add('returns', close(calc, f.returns, 0.03 + (whole(current) && whole(invested) ? 1 : 0)),
       `Current − invested = returns (${money(calc, true)})`,
       `Current − invested is ${money(calc, true)}, but returns read ${money(f.returns, true)}`);
   }
   if (invested && f.returns !== null && f.returnsPct !== null) {
     const pct = (f.returns / invested) * 100;
-    add('returnsPct', close(pct, f.returnsPct, 0.03),
+    add('returnsPct', close(pct, f.returnsPct, 0.03 + (whole(invested) ? 100 / invested : 0)),
       `Returns % matches (${pct.toFixed(2)}%)`,
       `Returns of ${money(f.returns, true)} on ${money(invested, true)} is ${pct.toFixed(2)}%, but the screen shows ${f.returnsPct}%`);
   }
   if (units && f.avgNav && invested !== null) {
     const calc = units * f.avgNav;
-    add('cost', close(calc, invested, 0.6 + units * 0.0051),
+    add('cost', close(calc, invested, 0.6 + units * 0.0051 + whole(invested)),
       `Units × average NAV = invested (${money(calc, true)})`,
       `Units ${units} × average NAV ${money(f.avgNav, true)} = ${money(calc, true)}, but invested is ${money(invested, true)}`);
+  }
+
+  // The purchase list on the same page must add up to the units and the invested amount.
+  const history = parseHistory(allRows);
+  let historyOk = false;
+  if (history && history.length && history.every((h) => h.amount !== null)) {
+    if (units && history.every((h) => h.units !== null)) {
+      const sum = history.reduce((a, h) => a + h.units, 0);
+      add('historyUnits', close(sum, units, 0.002 + history.length * 0.001),
+        `The ${history.length} purchases add up to ${units} units`,
+        `The ${history.length} purchases add up to ${Math.round(sum * 1000) / 1000} units, but the screen shows ${units}`);
+    }
+    if (invested !== null) {
+      const sum = history.reduce((a, h) => a + h.amount, 0);
+      add('historyCost', close(sum, invested, 1.1 + invested * 0.0006),
+        `The purchases add up to the invested amount (${money(sum, true)})`,
+        `The purchases add up to ${money(sum, true)}, but invested is ${money(invested, true)}`);
+    }
+    historyOk = checks.filter((c) => c.id.startsWith('history')).length > 0 && checks.filter((c) => c.id.startsWith('history')).every((c) => c.ok);
   }
   checks.filter((c) => !c.ok).forEach((c) => warnings.push(c.text));
 
@@ -128,6 +201,7 @@ function analyzeOnce(lines) {
   const confidence = passed < checks.length ? 'review' : passed >= 3 ? 'verified' : 'low';
   if (confidence === 'low' && checks.length < 3) warnings.push('Too few figures to cross-check. Compare with your screenshot.');
 
+  const dates = historyOk ? history.map((h) => h.date).filter(Boolean).sort() : [];
   return {
     kind: 'mf',
     rows: allRows.map((r) => r.text),
@@ -135,7 +209,8 @@ function analyzeOnce(lines) {
     lots: [],
     ok: missing.length === 0,
     missing,
-    fields: { ...f, current, invested, units, nav },
+    fields: { ...f, current, invested, units, nav, startDate: dates.length ? dates[0] : null },
+    history: historyOk ? history : [],
     checks,
     warnings,
     confidence,
@@ -144,7 +219,7 @@ function analyzeOnce(lines) {
 
 /** Analyse a mutual fund holding-details screenshot (ML Kit style lines, or plain text). */
 function analyzeFundScreenshot(input) {
-  return analyzeWithRepair(input, analyzeOnce);
+  return analyzeWithRepair(input, analyzeOnce, { stopAt: /^transaction\s*history/i });
 }
 
 /** Mutual fund holding (the shape the Funds tab stores) from an analysis. */
@@ -154,6 +229,7 @@ function toFundHolding(a) {
   if (f.units !== null && f.units !== undefined) item.units = f.units;
   if (f.nav !== null && f.nav !== undefined) item.nav = f.nav;
   if (f.folio) item.folio = f.folio;
+  if (f.startDate) item.startDate = f.startDate; // earliest purchase, when the purchase list reconciles
   return item;
 }
 
