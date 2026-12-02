@@ -68,7 +68,9 @@ function parseHistory(rows) {
   if (!entries.length) return null;
   // Redemptions and switches would need different arithmetic; only reconcile pure purchase lists.
   if (entries.some((e) => e.kind !== 'invested' && e.kind !== 'sip')) return null;
-  return entries.map((e) => {
+  let repaired = 0;
+  const strip = (n) => { const t = String(n); return t.length > 3 ? Number(t.slice(1)) : n; };
+  const list = entries.map((e) => {
     let rest = e.rest;
     const date = extractDate(rest);
     if (date) rest = rest.replace(date.text, ' ');
@@ -76,9 +78,23 @@ function parseHistory(rows) {
     let units = null;
     let price = null;
     if (u) { units = numbersIn(u[1])[0]; price = numbersIn(u[2])[0]; rest = rest.replace(u[0], ' '); }
-    const amount = numbersIn(rest)[0];
-    return { date: date ? date.iso : null, amount: amount === undefined ? null : amount, units: units === undefined ? null : units, price: price === undefined ? null : price };
+    let amount = numbersIn(rest)[0];
+    if (amount === undefined) amount = null;
+    if (units === undefined) units = null;
+    if (price === undefined) price = null;
+    // amount = units × NAV for every purchase, which also catches a ₹ sign read as a leading digit.
+    if (units && price && amount !== null) {
+      const fits = (a, p) => Math.abs(units * p - a) <= 0.06 + units * 0.0001;
+      if (!fits(amount, price)) {
+        const tries = [[strip(amount), price], [amount, strip(price)], [strip(amount), strip(price)]];
+        const hit = tries.find(([a, p]) => fits(a, p));
+        if (hit) { amount = hit[0]; price = hit[1]; repaired++; }
+      }
+    }
+    return { date: date ? date.iso : null, amount, units, price };
   });
+  list.repaired = repaired;
+  return list;
 }
 
 function analyzeOnce(lines) {
@@ -95,18 +111,35 @@ function analyzeOnce(lines) {
   const nameEnd = body.findIndex((r) => NAME_END.test(mainText(r)) || labelOf(mainText(r)));
   const candidates = nameEnd >= 0 ? body.slice(0, nameEnd) : body.slice(0, 3);
   const positioned = candidates.length > 0 && candidates.every((r) => r.items && r.items.every((i) => i.box));
-  let parts;
+  const isText = (t) => /[A-Za-z]{3}/.test(t) && !/\d{4,}/.test(t);
+  let parts = [];
   if (positioned) {
-    const first = candidates.find((r) => /[A-Za-z]{3}/.test(mainText(r)));
+    const first = candidates.find((r) => isText(mainText(r)));
     const edge = first ? first.items.reduce((b, i) => (i.text.length > b.text.length ? i : b)).box.left : 0;
-    parts = candidates
-      .map((r) => r.items.find((i) => Math.abs(i.box.left - edge) <= 24))
-      .filter((i) => i && /[A-Za-z]{3}/.test(i.text) && !/\d{4,}/.test(i.text))
-      .map((i) => i.text);
+    candidates.forEach((r) => {
+      // A row shared with a logo: keep the piece aligned with the name. A row that is only a short
+      // fragment far from the name's left edge is the logo's own text.
+      const aligned = r.items.find((i) => Math.abs(i.box.left - edge) <= 24);
+      const item = aligned || (r.items.length === 1 && r.items[0].text.length >= 16 ? r.items[0] : null);
+      if (item && isText(item.text)) parts.push(item.text);
+    });
   } else {
-    parts = candidates.map(mainText).filter((t) => /[A-Za-z]{3}/.test(t) && !/\d{4,}/.test(t));
+    // Without positions: a short line without a fund-name word is logo text.
+    parts = candidates.map(mainText).filter((t) => isText(t) && (t.length >= 16 || NAME_HINT.test(t) || parts.length === 0));
   }
-  if (parts.length) f.name = cleanName(parts.slice(0, 3).join(' ')).replace(/\s*[>›]+\s*$/, '');
+  // Logo text read by OCR often repeats words of the name ("mòtilal", "JoSwal"): drop repeats.
+  const plain = (w) => w.normalize('NFD').replace(/[^A-Za-z]/g, '').toLowerCase();
+  const seen = [];
+  const words = [];
+  parts.slice(0, 3).forEach((line, li) => {
+    line.split(/\s+/).forEach((w) => {
+      const k = plain(w);
+      const repeat = li > 0 && k.length >= 4 && !NAME_HINT.test(w) && seen.some((u) => u.length >= 4 && (k === u || k.includes(u) || u.includes(k)));
+      if (!repeat) words.push(w);
+    });
+    line.split(/\s+/).forEach((w) => seen.push(plain(w)));
+  });
+  if (words.length) f.name = cleanName(words.join(' ')).replace(/\s*[>›]+\s*$/, '');
 
   // "Current  Invested" side by side with both figures on the next row.
   if (body.some((r) => /^cu?rr?ent\b.*\binvested\b/i.test(r.text))) {
@@ -195,6 +228,7 @@ function analyzeOnce(lines) {
     }
     historyOk = checks.filter((c) => c.id.startsWith('history')).length > 0 && checks.filter((c) => c.id.startsWith('history')).every((c) => c.ok);
   }
+  if (history && history.repaired) warnings.push(`Corrected ${history.repaired} purchase amount${history.repaired > 1 ? 's' : ''} in the transaction history where the ₹ sign was read as a digit.`);
   checks.filter((c) => !c.ok).forEach((c) => warnings.push(c.text));
 
   const passed = checks.filter((c) => c.ok).length;

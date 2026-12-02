@@ -173,3 +173,40 @@ test('auto-detect: the real fund page is a fund, the real stock page is a stock'
   assert.equal(analyzeScreenshot(real).kind, 'mf');
   assert.equal(analyzeScreenshot(require('./fixtures/holding-details.ocr.json')).kind, 'stocks');
 });
+
+// ---- the exact text a phone's ML Kit read from that page (saved from the review panel):
+// ₹ came out as 7, T, F or O, even on every purchase in the transaction history.
+const fs = require('node:fs');
+const path = require('node:path');
+const phoneText = fs.readFileSync(path.join(__dirname, 'fixtures/fund-details.mlkit.txt'), 'utf8');
+
+test('phone text: repaired to the right figures, name and start date, and every fix is reported', () => {
+  const a = analyzeFundScreenshot(phoneText);
+  const f = a.fields;
+  assert.equal(f.name, 'Motilal Oswal Diversified Equity Flexicap Passive FoF Direct Growth');
+  assert.equal(f.current, 10746);
+  assert.equal(f.invested, 9881);
+  assert.equal(f.returns, 865);
+  assert.equal(f.nav, 10.9346);
+  assert.equal(f.units, 982.734);
+  assert.equal(f.folio, '910154164106');
+  assert.equal(f.startDate, '2026-01-22');
+  assert.equal(a.confidence, 'verified');
+  assert.ok(a.checks.every((c) => c.ok), JSON.stringify(a.checks.filter((c) => !c.ok)));
+  assert.ok(a.warnings.some((w) => /Corrected 3 amounts/.test(w)));
+  assert.ok(a.warnings.some((w) => /Corrected 4 purchase amounts/.test(w)));
+});
+
+test('line order does not matter when positions are known (OCR may list lines in any order)', () => {
+  const shuffled = real.slice().sort((x, y) => ((x.text.length * 7919) % 13) - ((y.text.length * 7919) % 13));
+  const bad = shuffled.map((l) => ({ ...l, text: l.text.replace(/^#10\.9346$/, '710.9346').replace(/^R9,881$/, '79,881') }));
+  const a = analyzeFundScreenshot(bad);
+  assert.equal(a.fields.invested, 9881);
+  assert.equal(a.fields.nav, 10.9346);
+  assert.equal(a.confidence, 'verified');
+});
+
+test('logo text beside the name does not end up in it', () => {
+  assert.equal(analyzeFundScreenshot(real).fields.name, 'Motilal Oswal Diversified Equity Flexicap Passive FoF Direct Growth');
+  assert.equal(analyzeFundScreenshot(phoneText).fields.name, 'Motilal Oswal Diversified Equity Flexicap Passive FoF Direct Growth');
+});

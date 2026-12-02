@@ -425,8 +425,19 @@ function analyzeWithRepair(input, analyzeOnce, options = {}) {
   if (allPass(best)) return best;
 
   // Only lines above `stopAt` (e.g. a transaction list) are worth repairing; it also keeps the search small.
-  const stop = options.stopAt ? lines.findIndex((l) => options.stopAt.test(String(l.text))) : -1;
-  const cands = candidateTokens(stop >= 0 ? lines.slice(0, stop) : lines);
+  // Positions are used when every line has them (OCR may list lines in any order); otherwise list order.
+  let region = lines;
+  if (options.stopAt) {
+    const hits = lines.map((l, i) => (options.stopAt.test(String(l.text)) ? i : -1)).filter((i) => i >= 0);
+    if (hits.length) {
+      const boxes = lines.map((l) => boxOf(l.frame));
+      if (boxes.every(Boolean)) {
+        const stopTop = Math.min(...hits.map((i) => boxes[i].top));
+        region = lines.map((l, i) => (boxes[i].top < stopTop ? l : { ...l, text: '' }));
+      } else region = lines.slice(0, hits[0]);
+    }
+  }
+  const cands = candidateTokens(region);
   let picked = [];
   let bestScore = scoreOf(best, 0);
   for (let round = 0; round < 8 && !allPass(best); round++) {
