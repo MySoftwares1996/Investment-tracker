@@ -22,6 +22,8 @@ Each build gets a higher Android version code (the workflow run number), so new 
 
 ## Add a stock from a screenshot
 
+Stocks are read with the **same solver as mutual funds** (`src/importer/stockScreenshot.js`): every plausible reading of each number is tried, and the combination that satisfies the page's own arithmetic wins (quantity × price = current, quantity × average = invested, current − invested = returns, each purchase's quantity × price = its amount, purchases add up to the quantity and invested). Purchases are imported only when they reconcile.
+
 On the **Stocks** tab tap **Import from screenshot** and pick one or more screenshots of a stock's
 **Holding details** page from your broker app. Scroll first so the **Breakdown** list (each buy with its date,
 quantity and price) is visible. The app then:

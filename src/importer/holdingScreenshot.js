@@ -468,6 +468,12 @@ function analyzeWithRepair(input, analyzeOnce, options = {}) {
 
 /** Analyse a stock holding-details screenshot (ML Kit style lines, or plain text). */
 function analyzeHoldingScreenshot(input) {
+  // The same solver that reads fund pages (stockScreenshot.js). Loaded here, not at the top, because it builds on this file.
+  return require('./stockScreenshot').analyzeStockScreenshot(input);
+}
+
+/** The earlier reader (one reading per number, ₹ repaired by search). Kept for comparison in tests. */
+function analyzeHoldingLegacy(input) {
   return analyzeWithRepair(input, analyzeOnce);
 }
 
@@ -487,6 +493,6 @@ function toStockHolding(a) {
 }
 
 module.exports = {
-  analyzeHoldingScreenshot, analyzeWithRepair, extractDate, toStockHolding, toRows, toLines, parseNumber, numbersIn, signedNumbers,
+  analyzeHoldingScreenshot, analyzeHoldingLegacy, analyzeWithRepair, extractDate, toStockHolding, toRows, toLines, parseNumber, numbersIn, signedNumbers,
   parseCurrentInvested, labelledNumbers, cleanName, close, isStop,
 };

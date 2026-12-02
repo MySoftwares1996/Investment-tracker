@@ -473,4 +473,4 @@ function toFundHolding(a) {
   return item;
 }
 
-module.exports = { analyzeFundScreenshot, toFundHolding, readings, tokensIn };
+module.exports = { analyzeFundScreenshot, toFundHolding, readings, tokensIn, asMoney, bothSigns, printedDecimals };

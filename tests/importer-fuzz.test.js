@@ -61,3 +61,43 @@ test('stocks: pages with the ₹ sign misread are read exactly, including every 
   assert.equal(wrongVerified, 0);
   assert.equal(bad, 0);
 });
+
+function runStocks(n, start, opts) {
+  const s = { total: 0, exact: 0, verifiedWrong: 0, lotsWrong: 0 };
+  for (let seed = start; seed < start + n; seed++) {
+    const g = generateStock(seed, opts);
+    const a = analyzeHoldingScreenshot(g.lines);
+    const T = g.truth; const f = a.fields;
+    s.total++;
+    const wrong = [['qty', 'qty'], ['avgPrice', 'avgPrice'], ['mktPrice', 'mktPrice'], ['invested', 'invested']].filter(([k, t]) => f[k] !== null && Math.abs(f[k] - T[t]) > Math.max(1e-9, Math.abs(T[t]) * 1e-6));
+    if (!wrong.length) s.exact++;
+    if (wrong.length && a.confidence === 'verified') s.verifiedWrong++;
+    const lotsWrong = a.lotsOk && !(a.lots.length === T.lots.length && a.lots.every((l, i) => l.qty === T.lots[i].qty && Math.abs(l.price - T.lots[i].price) < 1e-9));
+    if (lotsWrong) s.lotsWrong++;
+  }
+  return s;
+}
+
+test('stocks (same solver as funds): 1500 generated pages read exactly', () => {
+  const s = runStocks(1500, 1000, {});
+  assert.equal(s.exact, s.total);
+  assert.equal(s.lotsWrong, 0);
+});
+
+test('stocks: a screenshot cut off in the breakdown never gives a wrong figure or purchase', () => {
+  const s = runStocks(600, 50000, { truncate: true });
+  assert.equal(s.verifiedWrong, 0);
+  assert.equal(s.lotsWrong, 0);
+});
+
+test('stocks: lines the OCR skipped never produce a wrong figure shown as verified', () => {
+  const s = runStocks(600, 60000, { dropFigures: 0.2 });
+  assert.equal(s.verifiedWrong, 0);
+  assert.equal(s.lotsWrong, 0);
+});
+
+test('stocks: a wrong digit inside a number is never shown as verified', () => {
+  const s = runStocks(600, 70000, { digitErrors: 0.006 });
+  assert.equal(s.verifiedWrong, 0);
+  assert.equal(s.lotsWrong, 0);
+});

@@ -151,6 +151,13 @@ function generateStock(seed, opts = {}) {
     L.push(`${String(l.date.getUTCDate()).padStart(2, '0')} ${MONTHS[l.date.getUTCMonth()]} '${String(l.date.getUTCFullYear()).slice(2)} (${sym()}${f2(l.qty * l.price)})`);
   });
   L.push('Need help?', 'SIP Sell Buy');
-  return { lines: L.join('\n'), truth };
+  let out = L;
+  if (opts.truncate && lots.length > 1) {          // cut off partway down the breakdown
+    const at = out.indexOf('Breakdown <> Avg price (Invested)') + 1;
+    out = out.slice(0, at + int(1, lots.length - 1) * 2);
+  }
+  if (opts.dropFigures) out = out.filter((l) => !(/^(Mkt price|Avg price|Total qty|Unrealised)/.test(l) && r() < opts.dropFigures));
+  if (opts.digitErrors) out = out.map((l) => (/^(Mkt|Avg|Total qty|Unrealised)|qty|\(/.test(l) ? l.replace(/\d/g, (c) => (r() < opts.digitErrors ? (r() < 0.5 ? String(int(0, 9)) : '') : c)) : l));
+  return { lines: out.join('\n'), truth };
 }
 module.exports.generateStock = generateStock;
