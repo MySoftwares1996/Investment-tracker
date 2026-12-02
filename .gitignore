@@ -42,3 +42,4 @@ yarn-error.*
 
 # CI output
 dist-apk/
+dist-web/

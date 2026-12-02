@@ -8,6 +8,8 @@ import { palettes, ThemeContext, toneColor, useTheme } from './src/theme';
 import { countHoldings, emptyState, rowsFor, sampleData, StoreProvider, useStore } from './src/store';
 import { moneyShort, pct } from './src/format';
 import { exportBackup, exportCSV, pickBackup } from './src/backup';
+import { pickScreenshots, readStockScreenshot } from './src/importer/ocr';
+import { buildStockTarget } from './src/importer/targets';
 import Dashboard from './src/screens/Dashboard';
 import CategoryScreen from './src/screens/CategoryScreen';
 import HoldingForm from './src/components/HoldingForm';
@@ -86,6 +88,8 @@ function Main() {
   const theme = palettes[prefs.theme || (system === 'dark' ? 'dark' : 'light')];
   const [tab, setTab] = useState('dashboard');
   const [form, setForm] = useState(null);
+  const [queue, setQueue] = useState([]); // screenshot imports waiting for review
+  const [busy, setBusy] = useState(null);
   const [menu, setMenu] = useState(false);
   const insets = useSafeAreaInsets();
 
@@ -98,6 +102,46 @@ function Main() {
   }, [tab]);
 
   useEffect(() => { if (saveError) Alert.alert('Storage problem', saveError); }, [saveError]);
+
+  // Show the next review form from the import queue, or close the form when it is empty.
+  const showNext = (items) => {
+    setForm(items.length ? items[0] : null);
+    setQueue(items.slice(1));
+  };
+  const closeForm = () => showNext(queue);
+
+  const importScreenshots = async () => {
+    try {
+      const picked = await pickScreenshots();
+      if (!picked.length) return;
+      const results = [];
+      for (let i = 0; i < picked.length; i++) {
+        setBusy(`Reading screenshot ${i + 1} of ${picked.length}…`);
+        results.push(await readStockScreenshot(picked[i].uri));
+      }
+      setBusy(null);
+      const good = results.filter((r) => r.analysis && r.analysis.ok);
+      const failed = results.filter((r) => !r.analysis || !r.analysis.ok);
+      if (!good.length) {
+        const first = failed[0];
+        const why = first && first.error ? first.error
+          : first && first.analysis ? `Could not find: ${first.analysis.missing.join(', ')}.` : '';
+        Alert.alert(
+          "Couldn't read the screenshot",
+          `${why}\n\nUse a screenshot of a stock's "Holding details" page with the name, prices, quantity and Breakdown list visible.`,
+        );
+        return;
+      }
+      setTab('stocks');
+      showNext(good.map((r, i) => buildStockTarget(state, r.analysis, { index: i + 1, total: good.length })));
+      if (failed.length) {
+        Alert.alert(`${failed.length} screenshot${failed.length > 1 ? 's' : ''} skipped`, 'They did not look like a stock holding-details page, or the text could not be read.');
+      }
+    } catch (e) {
+      setBusy(null);
+      Alert.alert('Import failed', e && e.message ? e.message : String(e));
+    }
+  };
 
   const loadSample = () => {
     const go = () => { replaceAll(sampleData()); setTab('dashboard'); };
@@ -165,13 +209,22 @@ function Main() {
         {!ready ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={theme.accent} /></View>
         ) : cat ? (
-          <CategoryScreen key={cat.id} cat={cat} onOpenForm={setForm} />
+          <CategoryScreen key={cat.id} cat={cat} onOpenForm={setForm} onImport={importScreenshots} />
         ) : (
-          <Dashboard onGoto={setTab} onLoadSample={loadSample} onRestore={restore} />
+          <Dashboard onGoto={setTab} onLoadSample={loadSample} onRestore={restore} onImport={() => { setTab('stocks'); importScreenshots(); }} />
         )}
         <View style={{ height: insets.bottom, backgroundColor: theme.bg }} />
       </View>
-      <HoldingForm target={form} onClose={() => setForm(null)} />
+      <HoldingForm target={form} onClose={closeForm} />
+      <Modal visible={!!busy} transparent animationType="fade" onRequestClose={() => {}}>
+        <View style={[styles.busy, { backgroundColor: theme.overlay }]}>
+          <View style={[styles.busyBox, { backgroundColor: theme.surface }]}>
+            <ActivityIndicator color={theme.accent} size="large" />
+            <Text style={{ color: theme.text, marginTop: 12, fontSize: 15 }}>{busy}</Text>
+            <Text style={{ color: theme.muted, marginTop: 4, fontSize: 12 }}>Processed on this phone</Text>
+          </View>
+        </View>
+      </Modal>
       <Menu visible={menu} onClose={() => setMenu(false)} onAction={onAction} themePref={prefs.theme} />
     </ThemeContext.Provider>
   );
@@ -196,5 +249,7 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingTop: 8 },
   grabber: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 6 },
+  busy: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  busyBox: { borderRadius: 16, paddingVertical: 24, paddingHorizontal: 32, alignItems: 'center' },
   menuItem: { paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
 });

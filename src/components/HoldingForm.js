@@ -6,7 +6,7 @@ import Calc from '../calc';
 import { CATEGORIES } from '../categories';
 import { useTheme, toneColor } from '../theme';
 import { useStore, valuate } from '../store';
-import { fmtDate, isoDate, money, signed, today } from '../format';
+import { fmtDate, isoDate, money, number, signed, today } from '../format';
 import { Badge, Button } from './ui';
 
 const DEFAULTS = {
@@ -16,23 +16,61 @@ const DEFAULTS = {
   others: { type: 'PPF' },
 };
 
+// ----------------------------------------------------------- draft <-> item --
+
 function toDraft(cat, item) {
   const d = {};
   cat.fields.forEach((f) => {
     const v = item[f.key];
-    if (v !== undefined && v !== null) d[f.key] = String(v);
+    if (f.type === 'lots') {
+      d.lots = (Array.isArray(v) ? v : []).map((l) => ({
+        qty: l.qty === undefined || l.qty === null ? '' : String(l.qty),
+        price: l.price === undefined || l.price === null ? '' : String(l.price),
+        date: l.date || '',
+      }));
+    } else if (v !== undefined && v !== null) d[f.key] = String(v);
   });
   return d;
+}
+
+/** Rows of the purchase list that are complete. */
+function validLots(draft) {
+  return (draft.lots || [])
+    .map((l) => ({ qty: Calc.num(l.qty), price: Calc.num(l.price), date: (l.date || '').trim() }))
+    .filter((l) => l.qty > 0 && l.price > 0);
+}
+
+/** Rows that were started but are missing a quantity or a price. */
+function incompleteLots(draft) {
+  return (draft.lots || []).filter((l) => {
+    const started = (l.qty || '').trim() !== '' || (l.price || '').trim() !== '';
+    return started && !(Calc.num(l.qty) > 0 && Calc.num(l.price) > 0);
+  });
 }
 
 function fromDraft(cat, draft) {
   const data = {};
   cat.fields.forEach((f) => {
+    if (f.type === 'lots') return;
     const v = (draft[f.key] || '').trim();
     if (v !== '') data[f.key] = f.type === 'number' ? Calc.num(v) : v;
   });
+  if (cat.fields.some((f) => f.type === 'lots')) {
+    const lots = validLots(draft);
+    if (lots.length) {
+      data.lots = lots.map((l) => (l.date ? l : { qty: l.qty, price: l.price }));
+      // Quantity and average price always follow the purchase list.
+      const t = Calc.lotTotals(lots);
+      data.qty = t.qty;
+      data.avgPrice = t.avgPrice;
+      const dates = lots.map((l) => l.date).filter((d) => Calc.toDate(d)).sort();
+      if (!data.buyDate && dates.length) data.buyDate = dates[0];
+    }
+  }
   return data;
 }
+
+// ------------------------------------------------------------------ pickers --
 
 function SelectPicker({ visible, title, options, value, onPick, onClose, allowEmpty }) {
   const t = useTheme();
@@ -59,11 +97,48 @@ function SelectPicker({ visible, title, options, value, onPick, onClose, allowEm
   );
 }
 
-function Field({ f, value, onChange, onOpenSelect }) {
+/** Native date picker on Android; a typed YYYY-MM-DD box elsewhere. */
+function DatePickButton({ value, onChange, label, style }) {
+  const t = useTheme();
+  const box = [styles.input, { color: t.text, borderColor: t.line, backgroundColor: t.surface }];
+  if (Platform.OS !== 'android') {
+    return <TextInput style={[...box, style]} value={value || ''} onChangeText={onChange} placeholder="YYYY-MM-DD" placeholderTextColor={t.muted} accessibilityLabel={label} />;
+  }
+  const open = () => {
+    DateTimePickerAndroid.open({
+      value: Calc.toDate(value) || new Date(),
+      mode: 'date',
+      onValueChange: (_e, date) => { if (date) onChange(isoDate(date)); },
+    });
+  };
+  return (
+    <View style={[styles.dateRow, style]}>
+      <Pressable onPress={open} style={[...box, styles.selectBox, { flex: 1 }]} accessibilityRole="button" accessibilityLabel={label}>
+        <Text style={{ color: value ? t.text : t.muted, fontSize: 16, flex: 1 }}>{value ? fmtDate(value) : 'Pick a date'}</Text>
+        <Text style={{ color: t.muted }}>📅</Text>
+      </Pressable>
+      {value ? (
+        <Pressable onPress={() => onChange('')} style={styles.clearBtn} accessibilityRole="button" accessibilityLabel={`Clear ${label}`}>
+          <Text style={{ color: t.muted, fontSize: 18 }}>✕</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+// ------------------------------------------------------------------- fields --
+
+function Field({ f, value, onChange, onOpenSelect, locked }) {
   const t = useTheme();
   const inputStyle = [styles.input, { color: t.text, borderColor: t.line, backgroundColor: t.surface }];
   let control;
-  if (f.type === 'select') {
+  if (locked !== undefined) {
+    control = (
+      <View style={[inputStyle, { backgroundColor: t.surface2 }]} accessibilityLabel={`${f.label}: ${locked}`}>
+        <Text style={{ color: t.text, fontSize: 16 }}>{locked}</Text>
+      </View>
+    );
+  } else if (f.type === 'select') {
     control = (
       <Pressable onPress={() => onOpenSelect(f)} style={[inputStyle, styles.selectBox]} accessibilityRole="button" accessibilityLabel={f.label}>
         <Text style={{ color: value ? t.text : t.muted, fontSize: 16, flex: 1 }} numberOfLines={1}>{value || 'Select…'}</Text>
@@ -71,27 +146,7 @@ function Field({ f, value, onChange, onOpenSelect }) {
       </Pressable>
     );
   } else if (f.type === 'date') {
-    const open = () => {
-      const current = Calc.toDate(value) || new Date();
-      if (Platform.OS === 'android') {
-        DateTimePickerAndroid.open({
-          value: current,
-          mode: 'date',
-          onValueChange: (_e, date) => { if (date) onChange(isoDate(date)); },
-        });
-      }
-    };
-    control = Platform.OS === 'android' ? (
-      <View style={styles.dateRow}>
-        <Pressable onPress={open} style={[inputStyle, styles.selectBox, { flex: 1 }]} accessibilityRole="button" accessibilityLabel={f.label}>
-          <Text style={{ color: value ? t.text : t.muted, fontSize: 16, flex: 1 }}>{value ? fmtDate(value) : 'Pick a date'}</Text>
-          <Text style={{ color: t.muted }}>📅</Text>
-        </Pressable>
-        {value ? <Pressable onPress={() => onChange('')} style={styles.clearBtn} accessibilityLabel={`Clear ${f.label}`}><Text style={{ color: t.muted, fontSize: 18 }}>✕</Text></Pressable> : null}
-      </View>
-    ) : (
-      <TextInput style={inputStyle} value={value || ''} onChangeText={onChange} placeholder="YYYY-MM-DD" placeholderTextColor={t.muted} />
-    );
+    control = <DatePickButton value={value} onChange={onChange} label={f.label} />;
   } else {
     control = (
       <TextInput
@@ -109,16 +164,86 @@ function Field({ f, value, onChange, onOpenSelect }) {
   }
   return (
     <View style={styles.field}>
-      <Text style={[styles.label, { color: t.text }]}>{f.label}{f.required ? <Text style={{ color: t.neg }}> *</Text> : null}</Text>
+      <Text style={[styles.label, { color: t.text }]}>{f.label}{f.required && locked === undefined ? <Text style={{ color: t.neg }}> *</Text> : null}</Text>
       {control}
+      {locked !== undefined ? <Text style={{ color: t.muted, fontSize: 12, marginTop: 3 }}>Worked out from the purchase history below</Text>
+        : f.hint ? <Text style={{ color: t.muted, fontSize: 12, marginTop: 3 }}>{f.hint}</Text> : null}
+    </View>
+  );
+}
+
+function LotsEditor({ f, lots, onChange }) {
+  const t = useTheme();
+  const valid = validLots({ lots });
+  const totals = Calc.lotTotals(valid);
+  const update = (i, patch) => onChange(lots.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  const input = [styles.input, styles.lotInput, { color: t.text, borderColor: t.line, backgroundColor: t.surface }];
+  return (
+    <View style={styles.field}>
+      <Text style={[styles.label, { color: t.text }]}>{f.label}</Text>
+      {lots.map((l, i) => (
+        <View key={i} style={[styles.lot, { borderColor: t.line, backgroundColor: t.surface2 }]}>
+          <View style={styles.lotTop}>
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <Text style={styles.lotLabel}>Quantity</Text>
+              <TextInput style={input} value={l.qty} onChangeText={(v) => update(i, { qty: v })} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={t.muted} accessibilityLabel={`Purchase ${i + 1} quantity`} />
+            </View>
+            <View style={{ flex: 1.3, marginRight: 8 }}>
+              <Text style={styles.lotLabel}>Price per share (₹)</Text>
+              <TextInput style={input} value={l.price} onChangeText={(v) => update(i, { price: v })} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={t.muted} accessibilityLabel={`Purchase ${i + 1} price`} />
+            </View>
+            <Pressable onPress={() => onChange(lots.filter((_, k) => k !== i))} accessibilityRole="button" accessibilityLabel={`Remove purchase ${i + 1}`} hitSlop={8} style={styles.lotRemove}>
+              <Text style={{ color: t.neg, fontSize: 18 }}>✕</Text>
+            </Pressable>
+          </View>
+          <Text style={[styles.lotLabel, { marginTop: 8 }]}>Date</Text>
+          <DatePickButton value={l.date} onChange={(d) => update(i, { date: d })} label={`Purchase ${i + 1} date`} />
+        </View>
+      ))}
+      <Button title="+ Add purchase" onPress={() => onChange([...lots, { qty: '', price: '', date: '' }])} style={{ marginTop: 2 }} />
+      {valid.length ? (
+        <Text style={{ color: t.text, fontSize: 13, marginTop: 8 }}>
+          <Text style={{ fontWeight: '700' }}>{number(totals.qty)} shares</Text> · average {money(totals.avgPrice, true)} · cost {money(totals.qty * totals.avgPrice, true)}
+        </Text>
+      ) : null}
       {f.hint ? <Text style={{ color: t.muted, fontSize: 12, marginTop: 3 }}>{f.hint}</Text> : null}
+    </View>
+  );
+}
+
+/** Shown when the form was prefilled from a screenshot: what was checked and what to verify. */
+function ImportBanner({ info }) {
+  const t = useTheme();
+  const failed = info.checks.filter((c) => !c.ok);
+  const passed = info.checks.filter((c) => c.ok);
+  const verified = info.confidence === 'verified';
+  const color = verified ? t.pos : t.warn;
+  const failedText = new Set(failed.map((c) => c.text));
+  const notes = info.warnings.filter((w) => !failedText.has(w));
+  const headline = verified
+    ? `✓ All ${passed.length} accuracy checks passed`
+    : failed.length
+      ? `⚠ ${failed.length} of ${info.checks.length} accuracy checks failed. Compare with your screenshot`
+      : '⚠ Too few figures to cross-check. Compare with your screenshot';
+  return (
+    <View style={[styles.banner, { borderColor: color, backgroundColor: t.surface }]}>
+      <Text style={{ color: t.text, fontSize: 15, fontWeight: '700' }}>
+        {info.updating ? 'Updating from screenshot' : 'Read from screenshot'}{info.total > 1 ? `  (${info.index} of ${info.total})` : ''}
+      </Text>
+      <Text style={{ color, fontWeight: '700', marginTop: 4 }}>{headline}</Text>
+      {failed.map((c) => <Text key={c.id} style={{ color: t.warn, fontSize: 13, marginTop: 4 }}>⚠ {c.text}</Text>)}
+      {notes.map((w, i) => <Text key={i} style={{ color: t.muted, fontSize: 13, marginTop: 4 }}>• {w}</Text>)}
+      {passed.map((c) => <Text key={c.id} style={{ color: t.muted, fontSize: 12, marginTop: 3 }}>✓ {c.text}</Text>)}
+      <Text style={{ color: t.muted, fontSize: 12, marginTop: 8 }}>
+        Review the values below, then tap Save.{info.total > 1 ? ' Cancel skips to the next screenshot.' : ''}
+      </Text>
     </View>
   );
 }
 
 /**
  * Add / edit form for a holding.
- * target: { catId, id?, prefill? } or null when closed.
+ * target: { catId, id?, prefill?, import? } or null when closed.
  */
 export default function HoldingForm({ target, onClose }) {
   const t = useTheme();
@@ -131,26 +256,41 @@ export default function HoldingForm({ target, onClose }) {
   useEffect(() => {
     if (!target || !cat) return;
     const existing = target.id ? state.holdings[cat.id].find((x) => x.id === target.id) : null;
-    setDraft(toDraft(cat, existing || target.prefill || DEFAULTS[cat.id] || {}));
+    const base = existing ? { ...existing, ...(target.prefill || {}) } : { ...(DEFAULTS[cat.id] || {}), ...(target.prefill || {}) };
+    setDraft(toDraft(cat, base));
     // Only reset when a new target opens, not on every state change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
   const preview = useMemo(() => (cat ? valuate(state, cat.id, fromDraft(cat, draft)) : null), [cat, draft, state]);
+  const lots = useMemo(() => validLots(draft), [draft]);
+  const lotTotals = useMemo(() => Calc.lotTotals(lots), [lots]);
 
   if (!target || !cat) return null;
 
   const set = (key, v) => setDraft((d) => ({ ...d, [key]: v }));
+  const derived = lots.length > 0;
+  const lockedValue = (f) => {
+    if (!derived || cat.id !== 'stocks') return undefined;
+    if (f.key === 'qty') return number(lotTotals.qty);
+    if (f.key === 'avgPrice') return money(lotTotals.avgPrice, true);
+    return undefined;
+  };
 
   const save = () => {
-    const missing = cat.fields.filter((f) => f.required && !(draft[f.key] || '').trim());
+    const bad = incompleteLots(draft);
+    if (bad.length) {
+      Alert.alert('Purchase history', 'Every purchase needs both a quantity and a price. Fill them in or remove the row.');
+      return;
+    }
+    const missing = cat.fields.filter((f) => f.required && !(derived && lockedValue(f) !== undefined) && !(draft[f.key] || '').trim());
     if (missing.length) {
       Alert.alert('Missing details', 'Please fill in: ' + missing.map((f) => f.label).join(', '));
       return;
     }
-    const bad = cat.fields.filter((f) => f.type === 'number' && (draft[f.key] || '').trim() && !Calc.has(draft[f.key]));
-    if (bad.length) {
-      Alert.alert('Check numbers', 'These need to be numbers: ' + bad.map((f) => f.label).join(', '));
+    const badNum = cat.fields.filter((f) => f.type === 'number' && (draft[f.key] || '').trim() && !Calc.has(draft[f.key]));
+    if (badNum.length) {
+      Alert.alert('Check numbers', 'These need to be numbers: ' + badNum.map((f) => f.label).join(', '));
       return;
     }
     saveItem(cat.id, fromDraft(cat, draft), target.id);
@@ -174,15 +314,17 @@ export default function HoldingForm({ target, onClose }) {
           <Pressable onPress={save} accessibilityRole="button" accessibilityLabel="Save" hitSlop={10}><Text style={{ color: t.accent, fontSize: 16, fontWeight: '700' }}>Save</Text></Pressable>
         </View>
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-          {cat.fields.map((f) => (
-            <Field key={f.key} f={f} value={draft[f.key]} onChange={(v) => set(f.key, v)} onOpenSelect={setPicker} />
-          ))}
+          {target.import ? <ImportBanner info={target.import} /> : null}
+          {cat.fields.map((f) => (f.type === 'lots'
+            ? <LotsEditor key={f.key} f={f} lots={draft.lots || []} onChange={(v) => set('lots', v)} />
+            : <Field key={f.key} f={f} value={draft[f.key]} onChange={(v) => set(f.key, v)} onOpenSelect={setPicker} locked={lockedValue(f)} />))}
         </ScrollView>
         {preview ? (
           <View style={[styles.preview, { backgroundColor: t.surface2, borderColor: t.line }]}>
             <Text style={{ color: t.text, fontSize: 13 }}>
-              Invested <Text style={{ fontWeight: '700' }}>{money(preview.invested)}</Text>  ·  Current <Text style={{ fontWeight: '700' }}>{money(preview.current)}</Text>
-              {'  ·  '}<Text style={{ color: toneColor(t, preview.gain), fontWeight: '700' }}>{signed(preview.gain)}</Text>
+              Invested <Text style={{ fontWeight: '700' }}>{money(preview.invested, cat.id === 'stocks')}</Text>  ·  Current <Text style={{ fontWeight: '700' }}>{money(preview.current, cat.id === 'stocks')}</Text>
+              {'  ·  '}<Text style={{ color: toneColor(t, preview.gain), fontWeight: '700' }}>{signed(preview.gain, false, cat.id === 'stocks')}</Text>
+              {preview.xirr !== null && preview.xirr !== undefined ? <Text>{'  ·  XIRR '}<Text style={{ fontWeight: '700' }}>{(preview.xirr * 100).toFixed(2)}%</Text></Text> : null}
             </Text>
             {preview.estimated ? <Badge label="est." /> : null}
           </View>
@@ -216,6 +358,12 @@ const styles = StyleSheet.create({
   selectBox: { flexDirection: 'row', alignItems: 'center' },
   dateRow: { flexDirection: 'row', alignItems: 'center' },
   clearBtn: { paddingHorizontal: 12, paddingVertical: 10 },
+  lot: { borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 },
+  lotTop: { flexDirection: 'row', alignItems: 'flex-end' },
+  lotInput: { minHeight: 42, paddingVertical: 8 },
+  lotLabel: { fontSize: 11, color: '#888', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.4 },
+  lotRemove: { paddingHorizontal: 6, paddingBottom: 10 },
+  banner: { borderWidth: 1.5, borderRadius: 12, padding: 12, marginBottom: 16 },
   preview: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, flexWrap: 'wrap' },
   foot: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, borderTopWidth: 1 },
   backdrop: { flex: 1, justifyContent: 'flex-end' },

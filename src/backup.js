@@ -31,6 +31,7 @@ export async function pickBackup() {
 }
 
 function csvCell(v) {
+  if (Array.isArray(v)) v = v.map((l) => `${l.qty} @ ${l.price}${l.date ? ' on ' + l.date : ''}`).join('; ');
   const s = v === undefined || v === null ? '' : String(v);
   return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }

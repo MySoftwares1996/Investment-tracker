@@ -79,16 +79,79 @@ function compound(principal, ratePct, years, freq) {
 }
 
 function result(invested, current, extra) {
-  return Object.assign({ invested, current, gain: current - invested, liability: 0, estimated: false, startDate: null }, extra || {});
+  return Object.assign({ invested, current, gain: current - invested, liability: 0, estimated: false, startDate: null, xirr: null }, extra || {});
 }
 
 // ---- Per-category valuation -------------------------------------------------
 
-function stock(it) {
-  const qty = num(it.qty);
-  const avg = num(it.avgPrice);
+/** Purchase lots with a positive quantity: [{ qty, price, date }]. */
+function stockLots(it) {
+  if (!it || !Array.isArray(it.lots)) return [];
+  return it.lots
+    .map((l) => ({ qty: num(l && l.qty), price: num(l && l.price), date: (l && l.date) || null }))
+    .filter((l) => l.qty > 0);
+}
+
+const round2 = (v) => Math.round(v * 100 + 1e-9) / 100;
+
+/**
+ * Quantity and average price implied by a list of lots. Like broker apps, the
+ * average is rounded to paise, so qty × avg matches the "Invested" they show.
+ */
+function lotTotals(lots) {
+  const qty = lots.reduce((a, l) => a + l.qty, 0);
+  const cost = lots.reduce((a, l) => a + l.qty * l.price, 0);
+  return { qty, cost, avgPrice: qty > 0 ? round2(cost / qty) : 0 };
+}
+
+/**
+ * XIRR: the annualised return that makes the dated cash flows net to zero
+ * (365-day year, as Excel and broker apps use). Returns a fraction (0.35 = 35%),
+ * or null when it cannot be computed.
+ */
+function xirr(flows) {
+  const f = flows
+    .map((x) => ({ t: toDate(x.date), a: num(x.amount) }))
+    .filter((x) => x.t && x.a !== 0);
+  if (f.length < 2 || !f.some((x) => x.a > 0) || !f.some((x) => x.a < 0)) return null;
+  const t0 = Math.min(...f.map((x) => x.t.getTime()));
+  const yrs = f.map((x) => (x.t.getTime() - t0) / (365 * DAY_MS));
+  const npv = (r) => f.reduce((s, x, i) => s + x.a / Math.pow(1 + r, yrs[i]), 0);
+  let lo = -0.9999;
+  let hi = 1000;
+  if (npv(lo) * npv(hi) > 0) return null;
+  for (let i = 0; i < 300; i++) {
+    const mid = (lo + hi) / 2;
+    if (npv(lo) * npv(mid) <= 0) hi = mid; else lo = mid;
+    if (hi - lo < 1e-12) break;
+  }
+  return (lo + hi) / 2;
+}
+
+function stock(it, today) {
+  const lots = stockLots(it);
+  let qty = num(it.qty);
+  let avg = num(it.avgPrice);
+  if (lots.length) {
+    const t = lotTotals(lots);
+    qty = t.qty;
+    avg = t.avgPrice;
+  }
   const price = has(it.currentPrice) ? num(it.currentPrice) : avg;
-  return result(qty * avg, qty * price, { startDate: it.buyDate || null });
+  const invested = qty * avg;
+  const current = qty * price;
+  let startDate = it.buyDate || null;
+  let xirrValue = null;
+  if (lots.length) {
+    const dated = lots.filter((l) => toDate(l.date));
+    if (dated.length) startDate = dated.map((l) => l.date).sort()[0];
+    const end = toDate(today) || new Date();
+    // Only meaningful with a date on every lot and at least a month of history.
+    if (dated.length === lots.length && daysBetween(startDate, end) >= 30) {
+      xirrValue = xirr(lots.map((l) => ({ date: l.date, amount: -l.qty * l.price })).concat([{ date: end, amount: current }]));
+    }
+  }
+  return result(invested, current, { startDate, xirr: xirrValue, lotCount: lots.length });
 }
 
 function mutualFund(it) {
@@ -158,7 +221,7 @@ function other(it, today) {
 function value(categoryId, item, ctx) {
   const c = ctx || {};
   switch (categoryId) {
-    case 'stocks': return stock(item);
+    case 'stocks': return stock(item, c.today);
     case 'mf': return mutualFund(item);
     case 'metals': return metal(item, c.rates);
     case 'property': return property(item);
@@ -182,4 +245,4 @@ function summarize(list) {
   return s;
 }
 
-module.exports = { PURITY, ESTIMABLE, num, has, toDate, yearsBetween, daysBetween, cagr, compound, value, summarize, metalRate };
+module.exports = { PURITY, ESTIMABLE, num, has, toDate, yearsBetween, daysBetween, cagr, compound, xirr, round2, stockLots, lotTotals, value, summarize, metalRate };

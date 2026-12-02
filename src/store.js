@@ -44,8 +44,10 @@ export function valuate(state, catId, item) {
 export function rowsFor(state, cat) {
   return state.holdings[cat.id].map((item) => {
     const v = valuate(state, cat.id, item);
-    const cagr = cat.cagr && cat.cagr(item) ? Calc.cagr(v.invested, v.current, Calc.yearsBetween(v.startDate)) : null;
-    return { item, v, cagr, gainPct: v.invested > 0 ? v.gain / v.invested : null };
+    // With several purchases a single-date CAGR is misleading; those holdings show XIRR instead.
+    const hasLots = Array.isArray(item.lots) && item.lots.length > 0;
+    const cagr = cat.cagr && cat.cagr(item) && !hasLots ? Calc.cagr(v.invested, v.current, Calc.yearsBetween(v.startDate)) : null;
+    return { item, v, cagr, xirr: v.xirr, gainPct: v.invested > 0 ? v.gain / v.invested : null };
   });
 }
 
@@ -56,7 +58,7 @@ export function sampleData() {
   s.settings = { goldRate: 13000, silverRate: 175, platinumRate: 4200, ratesUpdated: today() };
   const add = (cat, items) => { s.holdings[cat] = items.map((x) => ({ id: uid(), ...x })); };
   add('stocks', [
-    { name: 'HDFCBANK', exchange: 'NSE', qty: 120, avgPrice: 1480, currentPrice: 1925, sector: 'Banking', buyDate: y(3), broker: 'Zerodha' },
+    { name: 'HDFCBANK', exchange: 'NSE', qty: 120, avgPrice: 1479.17, currentPrice: 1925, sector: 'Banking', buyDate: y(3), broker: 'Zerodha', lots: [{ qty: 70, price: 1450, date: y(3) }, { qty: 50, price: 1520, date: y(2) }] },
     { name: 'INFY', exchange: 'NSE', qty: 80, avgPrice: 1620, currentPrice: 1540, sector: 'IT', buyDate: y(2), broker: 'Zerodha' },
     { name: 'TATAMOTORS', exchange: 'NSE', qty: 200, avgPrice: 410, currentPrice: 720, sector: 'Auto', buyDate: y(4), broker: 'Groww' },
     { name: 'ITC', exchange: 'BSE', qty: 300, avgPrice: 265, currentPrice: 418, sector: 'FMCG', buyDate: y(5), broker: 'Groww' },

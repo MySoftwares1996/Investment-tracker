@@ -27,6 +27,7 @@ const CATEGORIES = [
       { key: 'sector', label: 'Sector', type: 'text', card: true },
       { key: 'buyDate', label: 'First buy date', type: 'date' },
       { key: 'broker', label: 'Broker / demat', type: 'text' },
+      { key: 'lots', label: 'Purchase history', type: 'lots', hint: 'Every buy with its date. Quantity and average price are worked out from these, and XIRR is calculated.' },
       { key: 'notes', label: 'Notes', type: 'textarea' },
     ],
   },

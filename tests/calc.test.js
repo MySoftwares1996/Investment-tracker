@@ -83,3 +83,33 @@ test('summarize totals and net worth', () => {
   close(s.gainPct, -50 / 1100, 1e-9);
   assert.equal(Calc.summarize([]).gainPct, null);
 });
+
+test('stock with purchase lots: qty and average come from the lots, like broker apps', () => {
+  const lots = [{ qty: 10, price: 295, date: '2025-12-15' }, { qty: 5, price: 277, date: '2026-01-07' }, { qty: 2, price: 237.25, date: '2026-03-04' }];
+  const v = Calc.value('stocks', { lots, currentPrice: 373.6, qty: 999, avgPrice: 1 }, { today: '2026-12-01' });
+  assert.equal(v.invested, 4809.47); // 17 × 282.91, as shown by the broker
+  close(v.current, 6351.2, 1e-6);
+  assert.equal(v.startDate, '2025-12-15');
+  assert.equal(v.lotCount, 3);
+  close(v.xirr, 0.3516, 5e-5);
+});
+
+test('xirr: single cash flows and edge cases', () => {
+  close(Calc.xirr([{ date: '2024-01-01', amount: -100 }, { date: '2025-01-01', amount: 110 }]), 0.1, 0.002);
+  assert.equal(Calc.xirr([{ date: '2024-01-01', amount: -100 }]), null);
+  assert.equal(Calc.xirr([{ date: '2024-01-01', amount: -100 }, { date: '2025-01-01', amount: -50 }]), null);
+});
+
+test('xirr is withheld for lots without dates or very recent buys', () => {
+  const undated = Calc.value('stocks', { lots: [{ qty: 1, price: 100 }], currentPrice: 120 }, { today: '2026-12-01' });
+  assert.equal(undated.xirr, null);
+  const fresh = Calc.value('stocks', { lots: [{ qty: 1, price: 100, date: '2026-11-20' }], currentPrice: 120 }, { today: '2026-12-01' });
+  assert.equal(fresh.xirr, null);
+});
+
+test('stock without lots still uses qty × avg', () => {
+  const v = Calc.value('stocks', { qty: 10, avgPrice: 100, currentPrice: 130 });
+  assert.equal(v.invested, 1000);
+  assert.equal(v.current, 1300);
+  assert.equal(v.xirr, null);
+});

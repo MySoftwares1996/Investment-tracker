@@ -59,12 +59,16 @@ function subtitle(cat, item) {
       return String(v);
     })
     .filter(Boolean)
+    .concat(Array.isArray(item.lots) && item.lots.length ? [`${item.lots.length} purchase${item.lots.length === 1 ? '' : 's'}`] : [])
     .join(' · ');
 }
 
 const HoldingCard = memo(function HoldingCard({ cat, row, color, onEdit, onDuplicate, onDelete, onPatch }) {
   const t = useTheme();
   const { item, v } = row;
+  // Stocks and funds are priced to the paisa, so show it (₹6,351.20, not ₹6,351).
+  const precise = cat.id === 'stocks' || cat.id === 'mf';
+  const amount = (x) => (precise ? money(x, true) : moneyShort(x));
   const inline = cat.fields.find((f) => f.inline);
   const actions = () => Alert.alert(item[cat.titleKey] || cat.singular, undefined, [
     { text: 'Duplicate', onPress: onDuplicate },
@@ -81,18 +85,20 @@ const HoldingCard = memo(function HoldingCard({ cat, row, color, onEdit, onDupli
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Row>
-            <Text style={[styles.value, { color: t.text }]}>{money(v.current)}</Text>
+            <Text style={[styles.value, { color: t.text }]}>{money(v.current, precise)}</Text>
           </Row>
           {v.estimated ? <Badge label="estimated" /> : v.fromRate ? <Badge label="@ today's rate" /> : null}
         </View>
       </Row>
       <View style={[styles.stats, { borderColor: t.line }]}>
-        <View style={styles.stat}><Muted style={styles.statLabel}>Invested</Muted><Text style={[styles.statVal, { color: t.text }]}>{moneyShort(v.invested)}</Text></View>
+        <View style={styles.stat}><Muted style={styles.statLabel}>Invested</Muted><Text style={[styles.statVal, { color: t.text }]}>{amount(v.invested)}</Text></View>
         <View style={styles.stat}><Muted style={styles.statLabel}>Gain / loss</Muted>
-          <Text style={[styles.statVal, { color: toneColor(t, v.gain) }]}>{signed(v.gain, true)}</Text>
+          <Text style={[styles.statVal, { color: toneColor(t, v.gain) }]}>{precise ? signed(v.gain, false, true) : signed(v.gain, true)}</Text>
           <Text style={{ color: toneColor(t, v.gain), fontSize: 12 }}>{pct(row.gainPct, 1)}</Text></View>
         {cat.id === 'property' ? (
           <View style={styles.stat}><Muted style={styles.statLabel}>Net equity</Muted><Text style={[styles.statVal, { color: t.text }]}>{moneyShort(v.equity)}</Text></View>
+        ) : row.xirr !== null && row.xirr !== undefined ? (
+          <View style={styles.stat}><Muted style={styles.statLabel}>XIRR</Muted><Text style={[styles.statVal, { color: toneColor(t, row.xirr) }]}>{pct(row.xirr, 2)}</Text></View>
         ) : cat.cagr ? (
           <View style={styles.stat}><Muted style={styles.statLabel}>CAGR</Muted><Text style={[styles.statVal, { color: row.cagr === null ? t.muted : toneColor(t, row.cagr) }]}>{pct(row.cagr, 1)}</Text></View>
         ) : null}
@@ -152,7 +158,7 @@ function RatesPanel() {
   );
 }
 
-export default function CategoryScreen({ cat, onOpenForm }) {
+export default function CategoryScreen({ cat, onOpenForm, onImport }) {
   const t = useTheme();
   const { state, deleteItem, patchItem } = useStore();
   const [query, setQuery] = useState('');
@@ -162,7 +168,7 @@ export default function CategoryScreen({ cat, onOpenForm }) {
   const all = useMemo(() => rowsFor(state, cat), [state, cat]);
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = q ? all.filter((r) => cat.fields.some((f) => String(r.item[f.key] ?? '').toLowerCase().includes(q))) : all.slice();
+    const list = q ? all.filter((r) => cat.fields.some((f) => f.type !== 'lots' && String(r.item[f.key] ?? '').toLowerCase().includes(q))) : all.slice();
     const sort = SORTS.find((s) => s.key === sortKey);
     if (sort.get) list.sort((a, b) => { const x = sort.get(a), y = sort.get(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.dir; });
     else list.sort((a, b) => String(a.item[cat.titleKey] || '').localeCompare(String(b.item[cat.titleKey] || '')));
@@ -170,6 +176,9 @@ export default function CategoryScreen({ cat, onOpenForm }) {
   }, [all, query, sortKey, cat]);
 
   const s = Calc.summarize(all.map((r) => r.v));
+  // Stocks and funds are priced to the paisa: show it on the summary tiles until the amounts reach lakhs.
+  const tile = (x) => ((cat.id === 'stocks' || cat.id === 'mf') && Math.abs(x) < 1e5 ? money(x, true) : moneyShort(x));
+  const tileSigned = (x) => ((cat.id === 'stocks' || cat.id === 'mf') && Math.abs(x) < 1e5 ? signed(x, false, true) : signed(x, true));
 
   const confirmDelete = (row) => {
     const name = row.item[cat.titleKey] || cat.singular;
@@ -188,15 +197,24 @@ export default function CategoryScreen({ cat, onOpenForm }) {
       <Muted style={{ marginBottom: 12, fontSize: 14 }}>{cat.blurb}</Muted>
       {cat.id === 'metals' ? <RatesPanel /> : null}
       <View style={styles.kpis}>
-        <Kpi label="Current value" value={moneyShort(s.current)} sub={`${all.length} holding${all.length === 1 ? '' : 's'}`} />
-        <Kpi label="Gain / loss" value={pct(s.gainPct)} valueColor={toneColor(t, s.gain)} sub={signed(s.gain, true)} subColor={toneColor(t, s.gain)} />
-        <Kpi label="Invested" value={moneyShort(s.invested)} />
+        <Kpi label="Current value" value={tile(s.current)} sub={`${all.length} holding${all.length === 1 ? '' : 's'}`} />
+        <Kpi label="Gain / loss" value={pct(s.gainPct)} valueColor={toneColor(t, s.gain)} sub={tileSigned(s.gain)} subColor={toneColor(t, s.gain)} />
+        <Kpi label="Invested" value={tile(s.invested)} />
         {cat.id === 'property' ? <Kpi label="Net equity" value={moneyShort(s.net)} sub={`after ${moneyShort(s.liability)} loans`} /> : null}
       </View>
       <Row style={{ marginTop: 8, marginBottom: 10 }}>
         <Button title={`+ Add ${cat.singular}`} variant="primary" onPress={() => onOpenForm({ catId: cat.id })} style={{ flex: 1, marginRight: 8 }} />
         <Button title="CSV" onPress={csv} disabled={!all.length} accessibilityLabel={`Export ${cat.label} as CSV`} />
       </Row>
+      {cat.id === 'stocks' && onImport ? (
+        <Button title="Import from screenshot" onPress={onImport} style={{ marginBottom: 10 }}
+          accessibilityLabel="Import stocks from a broker screenshot" />
+      ) : null}
+      {cat.id === 'stocks' && all.length === 0 ? (
+        <Muted style={{ marginBottom: 10, fontSize: 12 }}>
+          Take a screenshot of a stock's "Holding details" page in your broker app (scroll so the Breakdown list is visible) and import it. The values are read on your phone and checked against each other.
+        </Muted>
+      ) : null}
       {all.length > 0 ? (
         <>
           <TextInput

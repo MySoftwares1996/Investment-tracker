@@ -20,7 +20,7 @@ function KV({ left, right, rightColor, sub }) {
   );
 }
 
-export default function Dashboard({ onGoto, onLoadSample, onRestore }) {
+export default function Dashboard({ onGoto, onLoadSample, onRestore, onImport }) {
   const t = useTheme();
   const { state } = useStore();
   const total = countHoldings(state);
@@ -65,6 +65,7 @@ export default function Dashboard({ onGoto, onLoadSample, onRestore }) {
           Everything is stored on this phone only.
         </Muted>
         <Button title="Add your first holding" variant="primary" onPress={() => onGoto('stocks')} style={styles.emptyBtn} />
+        {onImport ? <Button title="Import a stock from a screenshot" onPress={onImport} style={styles.emptyBtn} /> : null}
         <Button title="Load sample data to explore" onPress={onLoadSample} style={styles.emptyBtn} />
         <Button title="Restore from a backup" onPress={onRestore} style={styles.emptyBtn} />
       </ScrollView>
