@@ -33,7 +33,8 @@ function parseNumber(tok) {
     const i = t.lastIndexOf('.');
     t = t.slice(0, i).replace(/\./g, '') + t.slice(i);
   }
-  if (/^\d+,\d{1,2}$/.test(t)) t = t.replace(',', '.');
+  // A single comma followed by 4+ digits cannot be thousands grouping (that is 2 or 3 digits): a decimal comma.
+  if (/^\d+,\d{1,2}$/.test(t) || /^\d+,\d{4,}$/.test(t)) t = t.replace(',', '.');
   t = t.replace(/,/g, '');
   const n = parseFloat(t);
   return Number.isFinite(n) ? n : NaN;

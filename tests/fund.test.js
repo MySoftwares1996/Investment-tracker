@@ -210,3 +210,33 @@ test('logo text beside the name does not end up in it', () => {
   assert.equal(analyzeFundScreenshot(real).fields.name, 'Motilal Oswal Diversified Equity Flexicap Passive FoF Direct Growth');
   assert.equal(analyzeFundScreenshot(phoneText).fields.name, 'Motilal Oswal Diversified Equity Flexicap Passive FoF Direct Growth');
 });
+
+// ---- a second real phone reading (another fund): ₹ read as R / 7 / F, and a decimal point read
+// as a comma in a NAV ("R89,933" for 89.933).
+const phoneText2 = fs.readFileSync(path.join(__dirname, 'fixtures/fund-details2.mlkit.txt'), 'utf8');
+const { parseNumber } = require('../src/importer/holdingScreenshot.js');
+
+test('second phone reading: fully verified, including the purchase whose NAV used a comma', () => {
+  const a = analyzeFundScreenshot(phoneText2);
+  const f = a.fields;
+  assert.equal(f.name, 'Parag Parikh Flexi Cap Fund Direct Growth');
+  assert.equal(f.current, 7475);
+  assert.equal(f.invested, 7000);
+  assert.equal(f.returns, 475);
+  assert.equal(f.units, 76.714);
+  assert.equal(f.nav, 97.4443);
+  assert.equal(f.avgNav, 91.24);
+  assert.equal(f.folio, '19036807');
+  assert.equal(f.startDate, '2026-01-16');
+  assert.equal(a.confidence, 'verified');
+  assert.ok(a.checks.every((c) => c.ok), JSON.stringify(a.checks.filter((c) => !c.ok)));
+  assert.deepEqual(a.history.map((h) => h.amount), [999.95, 999.95, 999.95, 999.95, 2999.85]);
+  assert.equal(a.history[0].price, 89.933);
+});
+
+test('a decimal comma is only trusted where a thousands comma is impossible', () => {
+  assert.equal(parseNumber('97,4443'), 97.4443); // 4 digits after the comma: not thousands
+  assert.equal(parseNumber('1,385'), 1385); // 3 digits could be thousands: stays thousands
+  assert.equal(parseNumber('1,385.00'), 1385);
+  assert.equal(parseNumber('237,25'), 237.25);
+});

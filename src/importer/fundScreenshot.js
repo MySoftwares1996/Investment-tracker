@@ -33,14 +33,25 @@ function labelOf(text) {
 }
 
 /** Numbers after a label on its row, or on the row below when OCR split them. */
-function valuesFor(rows, i, re) {
-  let nums = signedNumbers(rows[i].text.replace(re, ' '));
+function valuesFor(rows, i, re, ctx) {
+  const read = ctx ? ctxNumbers : signedNumbers;
+  let nums = read(rows[i].text.replace(re, ' '));
   for (let k = i + 1; !nums.length && k <= i + 2 && k < rows.length; k++) {
     if (labelOf(rows[k].text) || STOP.test(rows[k].text)) break;
-    nums = signedNumbers(rows[k].text);
+    nums = read(rows[k].text);
   }
   return nums;
 }
+
+/**
+ * NAV and unit counts are never in the thousands of rupees, but OCR often turns their decimal
+ * point into a comma ("89,933" for 89.933). In those places a lone comma is a decimal point.
+ */
+function ctxNumber(tok) {
+  const t = String(tok).replace(/\s+/g, '');
+  return /^\d+,\d{1,4}$/.test(t) ? parseFloat(t.replace(',', '.')) : numbersIn(t)[0];
+}
+const ctxNumbers = (text) => (String(text).match(/\d[\d,.]*\d|\d/g) || []).map(ctxNumber).filter(Number.isFinite);
 
 const HEADER = /^\W*(?:holding|investment|fund|scheme|folio)\s*details/i;
 const NAME_HINT = /\b(?:fund|plan|growth|direct|regular|index|etf|scheme|idcw|dividend|cap|elss|nifty|sensex)\b/i;
@@ -77,7 +88,7 @@ function parseHistory(rows) {
     const u = rest.match(/(\d[\d,.]*)\s*units?\s*\/?\s*\D{0,2}(\d[\d,.]*)\s*nav/i);
     let units = null;
     let price = null;
-    if (u) { units = numbersIn(u[1])[0]; price = numbersIn(u[2])[0]; rest = rest.replace(u[0], ' '); }
+    if (u) { units = ctxNumber(u[1]); price = ctxNumber(u[2]); rest = rest.replace(u[0], ' '); }
     let amount = numbersIn(rest)[0];
     if (amount === undefined) amount = null;
     if (units === undefined) units = null;
@@ -152,7 +163,7 @@ function analyzeOnce(lines) {
     if (!key) return;
     const re = LABELS.find((l) => l[0] === key)[1];
     if (key === 'folio') { const m = row.text.match(/folio\W*(?:n[o0]\b\W*)?(\d[\d/-]{4,})/i); if (m && !f.folio) f.folio = m[1].trim(); return; }
-    const nums = valuesFor(body, i, re);
+    const nums = valuesFor(body, i, re, key === 'nav' || key === 'avgNav' || key === 'units');
     if (!nums.length) return;
     if (key === 'nav' && f.nav === null) f.nav = Math.abs(nums[0]);
     else if (key === 'avgNav' && f.avgNav === null) f.avgNav = Math.abs(nums[0]);
