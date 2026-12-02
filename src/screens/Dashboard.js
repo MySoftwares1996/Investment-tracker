@@ -5,10 +5,10 @@ import { CATEGORIES } from '../categories';
 import { useTheme } from '../theme';
 import { countHoldings, rowsFor, useStore } from '../store';
 import { fmtDate, money, moneyShort, pct, signed, today } from '../format';
-import { CircleButton, Group, LargeTitle, ListRow, Muted, NavBar, SectionLabel } from '../components/ui';
+import { FloatingAdd, Group, LargeTitle, ListRow, Muted, SectionLabel } from '../components/ui';
 
 /** Home: net worth and one list of everything you own. */
-export default function Home({ onOpenCat, onMenu, onAdd, onLoadSample, onRestore, onImport }) {
+export default function Home({ onOpenCat, onAdd, onLoadSample, onRestore, onImport }) {
   const t = useTheme();
   const { state } = useStore();
   const total = countHoldings(state);
@@ -27,14 +27,11 @@ export default function Home({ onOpenCat, onMenu, onAdd, onLoadSample, onRestore
     return { perCat, all, soon };
   }, [state]);
 
-  const nav = <NavBar right={<><CircleButton label="Add" onPress={onAdd}>+</CircleButton><CircleButton label="Menu" onPress={onMenu}>⋯</CircleButton></>} />;
-
   const empty = total === 0;
   const { perCat, all, soon } = data;
   return (
     <View style={{ flex: 1 }}>
-      {nav}
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 100 }}>
         <LargeTitle>Portfolio</LargeTitle>
 
         <View style={[styles.hero, { backgroundColor: t.accent }]}>
@@ -56,7 +53,7 @@ export default function Home({ onOpenCat, onMenu, onAdd, onLoadSample, onRestore
           <>
             <SectionLabel>Get started</SectionLabel>
             <Group inset={56}>
-              <ListRow icon="camera" color={t.accent} title="Import a stock from a screenshot" subtitle="Read your broker's Holding details page" chevron onPress={onImport} />
+              <ListRow icon="camera" color={t.accent} title="Import from a broker screenshot" subtitle="A stock or mutual fund, read on this phone" chevron onPress={onImport} />
               <ListRow icon="plus" color={t.c1} title="Add something by hand" subtitle="Stocks, funds, gold, property, EPF and more" chevron onPress={onAdd} />
               <ListRow icon="restore" color={t.c5} title="Restore from a backup" chevron onPress={onRestore} />
               <ListRow icon="dashboard" color={t.c6} title="Try it with sample data" subtitle="See how the app looks when it has data" chevron onPress={onLoadSample} />
@@ -95,6 +92,7 @@ export default function Home({ onOpenCat, onMenu, onAdd, onLoadSample, onRestore
           </>
         ) : null}
       </ScrollView>
+      <FloatingAdd label="Add" onPress={onAdd} />
     </View>
   );
 }

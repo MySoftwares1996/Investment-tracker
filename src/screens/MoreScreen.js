@@ -4,7 +4,7 @@ import { CATEGORIES } from '../categories';
 import { useTheme } from '../theme';
 import { rowsFor, useStore } from '../store';
 import { moneyShort } from '../format';
-import { Group, LargeTitle, ListRow, NavBar, SectionLabel } from '../components/ui';
+import { Group, LargeTitle, ListRow, SectionLabel } from '../components/ui';
 
 const EXTRA = ['property', 'epf', 'others'];
 
@@ -14,8 +14,7 @@ export default function MoreScreen({ onOpenCat, onAction, themeLabel, updateHint
   const { state } = useStore();
   return (
     <View style={{ flex: 1 }}>
-      <NavBar />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 }}>
         <LargeTitle>More</LargeTitle>
         <SectionLabel>Investments</SectionLabel>
         <Group inset={56}>

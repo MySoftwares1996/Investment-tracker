@@ -3,11 +3,11 @@ import { ActivityIndicator, Alert, BackHandler, Modal, Pressable, StyleSheet, Te
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CATEGORIES } from './src/categories';
-import { palettes, ThemeContext, useTheme } from './src/theme';
+import { palettes, ThemeContext } from './src/theme';
 import { countHoldings, emptyState, sampleData, StoreProvider, useStore } from './src/store';
 import { exportBackup, exportCSV, pickBackup } from './src/backup';
-import { pickScreenshots, readStockScreenshot } from './src/importer/ocr';
-import { buildStockTarget } from './src/importer/targets';
+import { pickScreenshots, readScreenshot } from './src/importer/ocr';
+import { buildTarget } from './src/importer/targets';
 import { checkAndDownload, describeRunning, restartApp, useUpdateState } from './src/updates';
 import Dashboard from './src/screens/Dashboard';
 import CategoryScreen from './src/screens/CategoryScreen';
@@ -17,45 +17,10 @@ import DetailScreen from './src/screens/DetailScreen';
 import MoreScreen from './src/screens/MoreScreen';
 import BottomTabBar from './src/components/BottomTabBar';
 import AddMenu from './src/components/AddMenu';
-import { Group, ListRow } from './src/components/ui';
 
 // Bottom tabs and the asset type each one shows.
 const TAB_CAT = { stocks: 'stocks', funds: 'mf', gold: 'metals' };
 const CAT_TAB = { stocks: 'stocks', mf: 'funds', metals: 'gold' };
-
-/** The ⋯ sheet on Home: the same tools as the More tab. */
-function Menu({ visible, onClose, onAction, themePref, updateHint }) {
-  const t = useTheme();
-  const insets = useSafeAreaInsets();
-  const item = (title, action, extra = {}) => (
-    <ListRow title={title} chevron onPress={() => { onClose(); setTimeout(() => onAction(action), 250); }} {...extra} />
-  );
-  const themeLabel = themePref === 'dark' ? 'Dark' : themePref === 'light' ? 'Light' : 'System';
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={[styles.backdrop, { backgroundColor: t.overlay }]} onPress={onClose}>
-        <Pressable style={[styles.sheet, { backgroundColor: t.bg, paddingBottom: insets.bottom + 12 }]} onPress={() => {}}>
-          <View style={[styles.grabber, { backgroundColor: t.line }]} />
-          <Group>
-            {item('Back up data', 'backup', { subtitle: 'Save a file to Drive, email or WhatsApp' })}
-            {item('Restore from backup', 'restore')}
-            {item('Export all as CSV', 'csvAll', { subtitle: 'Open in Excel or Google Sheets' })}
-          </Group>
-          <View style={{ height: 14 }} />
-          <Group>
-            {item('Appearance', 'theme', { value: themeLabel })}
-            {item('Check for updates', 'update', { subtitle: updateHint })}
-            {item('Load sample data', 'sample')}
-          </Group>
-          <View style={{ height: 14 }} />
-          <Group>
-            <ListRow title="Clear all data" destructive onPress={() => { onClose(); setTimeout(() => onAction('clear'), 250); }} />
-          </Group>
-        </Pressable>
-      </Pressable>
-    </Modal>
-  );
-}
 
 function Main() {
   const { state, prefs, ready, saveError, setPrefs, replaceAll } = useStore();
@@ -68,7 +33,6 @@ function Main() {
   const [entry, setEntry] = useState(null); // New entry sheet: { assetClass, holdingId }
   const [queue, setQueue] = useState([]); // screenshot imports waiting for review
   const [busy, setBusy] = useState(null);
-  const [menu, setMenu] = useState(false);
   const [addMenu, setAddMenu] = useState(false);
   const insets = useSafeAreaInsets();
   const { isUpdatePending } = useUpdateState();
@@ -102,14 +66,16 @@ function Main() {
   };
   const closeForm = () => showNext(queue);
 
-  const importScreenshots = async () => {
+  // kind: 'stocks' | 'mf' to read that kind of page, or nothing to detect it.
+  const importScreenshots = async (kindArg) => {
+    const kind = kindArg === 'stocks' || kindArg === 'mf' ? kindArg : undefined;
     try {
       const picked = await pickScreenshots();
       if (!picked.length) return;
       const results = [];
       for (let i = 0; i < picked.length; i++) {
         setBusy(`Reading screenshot ${i + 1} of ${picked.length}…`);
-        results.push(await readStockScreenshot(picked[i].uri));
+        results.push(await readScreenshot(picked[i].uri, kind));
       }
       setBusy(null);
       const good = results.filter((r) => r.analysis && r.analysis.ok);
@@ -118,20 +84,20 @@ function Main() {
         const first = failed[0];
         if (first && first.error) {
           // The text reader itself failed: that is an app problem, not a bad screenshot.
-          Alert.alert('Text recognition failed', `${first.error}\n\nThis is a problem inside the app, not with your screenshot. You can still add the stock by hand with +.`);
+          Alert.alert('Text recognition failed', `${first.error}\n\nThis is a problem inside the app, not with your screenshot. You can still add it by hand with +.`);
         } else {
           const missing = first && first.analysis ? first.analysis.missing.join(', ') : '';
           Alert.alert(
             "Couldn't read the screenshot",
-            `${missing ? `Could not find: ${missing}.\n\n` : ''}Use a screenshot of a stock's "Holding details" page with the name, prices, quantity and Breakdown list visible.`,
+            `${missing ? `Could not find: ${missing}.\n\n` : ''}Use a screenshot of a stock or mutual fund's "Holding details" page with the name, current value, invested amount and quantity or units visible.`,
           );
         }
         return;
       }
-      goTab('stocks');
-      showNext(good.map((r, i) => buildStockTarget(state, r.analysis, { index: i + 1, total: good.length })));
+      goTab(good[0].kind === 'mf' ? 'funds' : 'stocks');
+      showNext(good.map((r, i) => buildTarget(state, r.kind, r.analysis, { index: i + 1, total: good.length })));
       if (failed.length) {
-        Alert.alert(`${failed.length} screenshot${failed.length > 1 ? 's' : ''} skipped`, 'They did not look like a stock holding-details page, or the text could not be read.');
+        Alert.alert(`${failed.length} screenshot${failed.length > 1 ? 's' : ''} skipped`, 'They did not look like a stock or fund holding-details page, or the text could not be read.');
       }
     } catch (e) {
       setBusy(null);
@@ -233,13 +199,12 @@ function Main() {
     const cat = catById(top.catId);
     screen = (
       <CategoryScreen key={`s-${cat.id}`} cat={cat} back={backLabel(stack.length - 1)} onBack={pop}
-        onOpen={(id) => push({ type: 'detail', catId: cat.id, id })} onAdd={() => addTo(cat.id)} onImport={importScreenshots} />
+        onOpen={(id) => push({ type: 'detail', catId: cat.id, id })} onAdd={() => addTo(cat.id)} onImport={() => importScreenshots(cat.id)} />
     );
   } else if (tab === 'home') {
     screen = (
       <Dashboard
         onOpenCat={(id) => push({ type: 'category', catId: id })}
-        onMenu={() => setMenu(true)}
         onAdd={() => setAddMenu(true)}
         onLoadSample={loadSample}
         onRestore={restore}
@@ -252,7 +217,7 @@ function Main() {
     const cat = catById(TAB_CAT[tab]);
     screen = (
       <CategoryScreen key={`t-${cat.id}`} cat={cat} onOpen={(id) => push({ type: 'detail', catId: cat.id, id })}
-        onAdd={() => addTo(cat.id)} onImport={importScreenshots} />
+        onAdd={() => addTo(cat.id)} onImport={() => importScreenshots(cat.id)} />
     );
   }
 
@@ -271,7 +236,7 @@ function Main() {
         {top && top.type === 'detail' ? null : <BottomTabBar tab={tab} onChange={goTab} />}
       </View>
       <HoldingForm target={form} onClose={closeForm} />
-      <EntryForm target={entry} onClose={() => setEntry(null)} onSaved={(tx) => { if (!entry || !entry.holdingId) showCat(tx.assetClass); }} onImport={importScreenshots} />
+      <EntryForm target={entry} onClose={() => setEntry(null)} onSaved={(tx) => { if (!entry || !entry.holdingId) showCat(tx.assetClass); }} onImport={(kind) => importScreenshots(kind)} />
       <Modal visible={!!busy} transparent animationType="fade" onRequestClose={() => {}}>
         <View style={[styles.busy, { backgroundColor: theme.overlay }]}>
           <View style={[styles.busyBox, { backgroundColor: theme.surface }]}>
@@ -283,7 +248,6 @@ function Main() {
       </Modal>
       <AddMenu visible={addMenu} currentCat={null} onClose={() => setAddMenu(false)}
         onAdd={(catId) => { showCat(catId); setForm({ catId }); }} onEntry={() => setEntry({ assetClass: tab === 'funds' ? 'mf' : 'stocks' })} onImport={importScreenshots} />
-      <Menu visible={menu} onClose={() => setMenu(false)} onAction={onAction} themePref={prefs.theme} updateHint={describeRunning()} />
     </ThemeContext.Provider>
   );
 }

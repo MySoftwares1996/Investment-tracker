@@ -145,11 +145,12 @@ export default function EntryForm({ target, onClose, onSaved, onImport }) {
           <Pressable onPress={save} accessibilityRole="button" accessibilityLabel="Save" hitSlop={10}><Text style={{ color: t.accent, fontSize: 17, fontWeight: '700' }}>Save</Text></Pressable>
         </View>
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 28 }} keyboardShouldPersistTaps="handled">
-          {assetClass === 'stocks' && onImport ? (
+          {onImport ? (
             <View style={{ marginBottom: 16 }}>
               <Group inset={56}>
-                <ListRow icon="camera" color={t.accent} title="Import from a broker screenshot" subtitle="Fills the stock and every purchase for you"
-                  chevron onPress={() => { onClose(); setTimeout(onImport, 250); }} />
+                <ListRow icon="camera" color={t.accent} title="Import from a broker screenshot"
+                  subtitle={assetClass === 'stocks' ? 'Fills the stock and every purchase for you' : 'Fills the fund, units, NAV and invested amount'}
+                  chevron onPress={() => { const kind = assetClass; onClose(); setTimeout(() => onImport(kind), 250); }} />
               </Group>
             </View>
           ) : null}

@@ -38,3 +38,33 @@ test('matching purchase history is kept', () => {
   const t = buildStockTarget(stateWith([existing]), bare);
   assert.equal(t.prefill.lots, undefined);
 });
+
+const { buildFundTarget, buildTarget } = require('../src/importer/targets.js');
+const { analyzeScreenshot } = require('../src/importer/index.js');
+const { analyzeFundScreenshot } = require('../src/importer/fundScreenshot.js');
+
+const fundLines = [
+  ['Holding details'], ['Parag Parikh Flexi Cap Fund - Direct Growth'], ['Current', 'Invested'], ['12,449.89', '10,000.00'],
+  ['Total returns', '+2,449.89 (24.50%)'], ['NAV', '92.35'], ['Units', '134.812'],
+].flatMap((cols, r) => cols.map((text, c) => ({ text, frame: { left: c === 0 ? 50 : 800, top: 100 + r * 60, right: c === 0 ? 300 : 1000, bottom: 140 + r * 60 } })));
+const fundState = (mf) => ({ holdings: { stocks: [], mf } });
+
+test('auto-detect picks the stock reader for a stock page and the fund reader for a fund page', () => {
+  assert.equal(analyzeScreenshot(require('./fixtures/holding-details.ocr.json')).kind, 'stocks');
+  const f = analyzeScreenshot(fundLines);
+  assert.equal(f.kind, 'mf');
+  assert.equal(f.analysis.ok, true);
+  assert.equal(analyzeScreenshot(fundLines, 'stocks').kind, 'stocks'); // an explicit kind is respected
+});
+
+test('a new fund opens an add form; the same scheme is updated, not duplicated', () => {
+  const a = analyzeFundScreenshot(fundLines);
+  const fresh = buildFundTarget(fundState([]), a, { index: 1, total: 1 });
+  assert.equal(fresh.catId, 'mf');
+  assert.equal(fresh.id, undefined);
+  assert.deepEqual(fresh.prefill, { scheme: 'Parag Parikh Flexi Cap Fund - Direct Growth', invested: 10000, units: 134.812, nav: 92.35 });
+  const t = buildTarget(fundState([{ id: 'x1', scheme: 'parag parikh flexi cap fund direct growth', invested: 5000 }]), 'mf', a);
+  assert.equal(t.id, 'x1');
+  assert.equal(t.prefill.scheme, 'parag parikh flexi cap fund direct growth');
+  assert.equal(t.import.updating, true);
+});

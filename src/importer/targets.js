@@ -5,6 +5,7 @@
  */
 const Calc = require('../calc');
 const { toStockHolding } = require('./holdingScreenshot');
+const { toFundHolding } = require('./fundScreenshot');
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -52,4 +53,30 @@ function buildStockTarget(state, analysis, position) {
   };
 }
 
-module.exports = { buildStockTarget, findExisting };
+/** Same for a mutual fund page. An existing fund with the same scheme name is updated. */
+function buildFundTarget(state, analysis, position) {
+  const prefill = toFundHolding(analysis);
+  const existing = findExisting(state.holdings.mf.map((x) => ({ ...x, name: x.scheme })), prefill.scheme);
+  if (existing) prefill.scheme = existing.scheme; // keep the name the user already uses
+  return {
+    catId: 'mf',
+    id: existing ? existing.id : undefined,
+    prefill,
+    import: {
+      confidence: analysis.confidence,
+      checks: analysis.checks,
+      warnings: analysis.warnings.slice(),
+      rows: analysis.rows || [],
+      updating: !!existing,
+      index: position ? position.index : 1,
+      total: position ? position.total : 1,
+    },
+  };
+}
+
+/** Form target for whichever kind of page was read. */
+function buildTarget(state, kind, analysis, position) {
+  return kind === 'mf' ? buildFundTarget(state, analysis, position) : buildStockTarget(state, analysis, position);
+}
+
+module.exports = { buildStockTarget, buildFundTarget, buildTarget, findExisting };

@@ -414,11 +414,12 @@ const allPass = (a) => a.checks.length >= 3 && a.checks.every((c) => c.ok);
 const scoreOf = (a, repairs) => a.checks.filter((c) => c.ok).length * 10 + a.consistentLots - repairs * 0.01;
 
 /**
- * Analyse OCR output (ML Kit style lines, or plain text). When the arithmetic checks do not
- * hold, tries reading a leading digit as a misread ₹ sign and keeps a repair only when it
- * makes more checks pass. Repairs are listed in `warnings` so the user can see them.
+ * Run `analyzeOnce(lines)` and, when its arithmetic checks do not hold, try reading a leading
+ * digit as a misread ₹ sign, keeping a repair only when it makes more checks pass. Repairs are
+ * listed in `warnings` so the user can see them. Works for any analyzer that returns
+ * { checks, warnings, consistentLots }.
  */
-function analyzeHoldingScreenshot(input) {
+function analyzeWithRepair(input, analyzeOnce) {
   const lines = toLines(input);
   let best = analyzeOnce(lines);
   if (allPass(best)) return best;
@@ -451,6 +452,11 @@ function analyzeHoldingScreenshot(input) {
   return best;
 }
 
+/** Analyse a stock holding-details screenshot (ML Kit style lines, or plain text). */
+function analyzeHoldingScreenshot(input) {
+  return analyzeWithRepair(input, analyzeOnce);
+}
+
 /** Stock holding (the shape the Stocks tab stores) from an analysis. */
 function toStockHolding(a) {
   const f = a.fields;
@@ -466,4 +472,7 @@ function toStockHolding(a) {
   return item;
 }
 
-module.exports = { analyzeHoldingScreenshot, toStockHolding, toRows, extractDate, parseNumber, numbersIn, signedNumbers };
+module.exports = {
+  analyzeHoldingScreenshot, analyzeWithRepair, toStockHolding, toRows, toLines, extractDate, parseNumber, numbersIn, signedNumbers,
+  parseCurrentInvested, labelledNumbers, cleanName, close, isStop,
+};

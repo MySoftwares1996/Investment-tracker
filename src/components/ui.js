@@ -2,6 +2,7 @@ import { Children, Fragment } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme';
 import TabIcon from './TabIcon';
+import { useKeyboardVisible } from './BottomTabBar';
 
 // ---------------------------------------------------------------- text ------
 
@@ -126,6 +127,19 @@ export function CircleButton({ label, onPress, children }) {
   );
 }
 
+/** The one "+" button, floating at the bottom right above the tab bar. */
+export function FloatingAdd({ label, onPress }) {
+  const t = useTheme();
+  const keyboard = useKeyboardVisible();
+  if (keyboard) return null;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
+      style={({ pressed }) => [styles.fab, { backgroundColor: t.accent, opacity: pressed ? 0.85 : 1 }]}>
+      <Text style={{ color: t.accentInk, fontSize: 34, lineHeight: 36, fontWeight: '300' }}>+</Text>
+    </Pressable>
+  );
+}
+
 /** Text button for the top bar ("Edit", "Save"). */
 export function TextButton({ children, onPress, bold, color }) {
   const t = useTheme();
@@ -180,6 +194,7 @@ export const styles = StyleSheet.create({
   pill: { borderRadius: 99, paddingHorizontal: 8, paddingVertical: 1.5, alignSelf: 'flex-end' },
   navBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 44 },
   circle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  fab: { position: 'absolute', right: 18, bottom: 18, width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', shadowColor: '#1f8f6a', shadowOpacity: 0.4, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 7 },
   btn: { borderRadius: 14, paddingVertical: 13, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
   btnShadow: { shadowColor: '#1f8f6a', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   btnText: { fontSize: 16, fontWeight: '700' },

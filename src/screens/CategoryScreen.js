@@ -4,7 +4,7 @@ import Calc from '../calc';
 import { useTheme } from '../theme';
 import { rowsFor, useStore } from '../store';
 import { fmtDate, money, moneyShort, number, pct, signed } from '../format';
-import { CircleButton, Group, LargeTitle, ListRow, Muted, NavBar, Pill, SectionLabel } from '../components/ui';
+import { FloatingAdd, Group, LargeTitle, ListRow, Muted, NavBar, Pill, SectionLabel } from '../components/ui';
 
 /** One-line description of a holding, from the fields flagged for the list. */
 export function subtitle(cat, item) {
@@ -97,8 +97,8 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
 
   return (
     <View style={{ flex: 1 }}>
-      <NavBar back={back} onBack={onBack} right={<CircleButton label={`Add ${cat.singular}`} onPress={onAdd}>+</CircleButton>} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+      {back ? <NavBar back={back} onBack={onBack} /> : null}
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: back ? 0 : 12, paddingBottom: 100 }} keyboardShouldPersistTaps="handled">
         <LargeTitle>{cat.label}</LargeTitle>
 
         {all.length > 0 ? (
@@ -147,17 +147,18 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
             <SectionLabel>Get started</SectionLabel>
             <Group inset={56}>
               <ListRow icon="plus" color={t[cat.colorKey]} title={`Add ${cat.singular}`} subtitle={`No ${cat.label.toLowerCase()} yet`} chevron onPress={onAdd} />
-              {cat.id === 'stocks' && onImport ? <ListRow icon="camera" color={t.accent} title="Import from a broker screenshot" subtitle="Read a Holding details page on this phone" chevron onPress={onImport} /> : null}
+              {(cat.id === 'stocks' || cat.id === 'mf') && onImport ? <ListRow icon="camera" color={t.accent} title="Import from a broker screenshot" subtitle={cat.id === 'mf' ? 'Read a fund\'s Holding details page on this phone' : 'Read a Holding details page on this phone'} chevron onPress={onImport} /> : null}
             </Group>
           </>
         )}
 
-        {cat.id === 'stocks' && onImport && all.length ? (
+        {(cat.id === 'stocks' || cat.id === 'mf') && onImport && all.length ? (
           <Pressable onPress={onImport} accessibilityRole="button" style={{ paddingVertical: 18 }}>
             <Text style={{ color: t.accent, fontWeight: '600', textAlign: 'center', fontSize: 16 }}>Import from a broker screenshot</Text>
           </Pressable>
         ) : null}
       </ScrollView>
+      <FloatingAdd label={`Add ${cat.singular}`} onPress={onAdd} />
     </View>
   );
 }

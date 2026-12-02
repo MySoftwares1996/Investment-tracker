@@ -38,6 +38,10 @@ Details:
 - If the purchase list does not reconcile with the totals (for example a digit was misread), the headline numbers are imported and the purchase list is left for you to enter by hand.
 - Text recognition is never perfect. Always glance at the review screen against your screenshot before saving.
 
+### Mutual funds too
+
+The same option works for **mutual funds**: **+ → New entry → Mutual fund → Import from a broker screenshot** (or **+ → Import from a broker screenshot**, which detects whether the page is a stock or a fund). It reads the scheme name, current value, invested amount, returns, XIRR, units and NAV, and checks them against each other (units × NAV = current value, current − invested = returns, and so on). A fund that is already in your portfolio is updated instead of duplicated. The fund reader was written from the usual layout of fund apps rather than from a real screenshot, so if a page is not read correctly, open **Show text the phone read** on the review panel and share it so the reader can be tuned.
+
 ## What it tracks
 
 | Tab | What goes in it | How it is valued |

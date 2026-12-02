@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { analyzeHoldingScreenshot } from './holdingScreenshot';
+import { analyzeScreenshot } from './index';
 
 /** Let the user choose one or more screenshots from the gallery. Resolves to [] if cancelled. */
 export async function pickScreenshots() {
@@ -28,12 +28,15 @@ export async function recognizeLines(uri) {
   return lines;
 }
 
-/** OCR one screenshot and analyse it. Never rejects: failures come back as { error }. */
-export async function readStockScreenshot(uri) {
+/**
+ * OCR one screenshot and analyse it. `kind` is 'stocks', 'mf', or omitted to detect which.
+ * Never rejects: failures come back as { error }.
+ */
+export async function readScreenshot(uri, kind) {
   try {
     const lines = await recognizeLines(uri);
     if (!lines.length) return { uri, error: 'No text found in the image.' };
-    return { uri, analysis: analyzeHoldingScreenshot(lines) };
+    return { uri, ...analyzeScreenshot(lines, kind) };
   } catch (e) {
     return { uri, error: e && e.message ? e.message : String(e) };
   }

@@ -34,7 +34,7 @@ export default function AddMenu({ visible, currentCat, onClose, onAdd, onEntry, 
           </Group>
           <View style={{ height: 14 }} />
           <Group inset={56}>
-            <ListRow icon="camera" color={t.accent} title="Import stocks from screenshot" subtitle="Read a broker's Holding details page on this phone"
+            <ListRow icon="camera" color={t.accent} title="Import from a broker screenshot" subtitle="A stock or mutual fund, read on this phone"
               chevron onPress={pick(onImport)} />
           </Group>
         </Pressable>
