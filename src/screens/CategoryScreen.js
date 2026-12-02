@@ -176,11 +176,11 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
         {rows.length ? (
           <>
             <SectionLabel>Holdings</SectionLabel>
-            <Group>
-              {rows.map((r) => (
-                <HoldingRow key={r.item.id} cat={cat} row={r} precise={precise} onPress={() => onOpen(r.item.id)} />
-              ))}
-            </Group>
+            {rows.map((r) => (
+              <Group key={r.item.id} style={{ marginBottom: 12 }}>
+                <HoldingRow cat={cat} row={r} precise={precise} onPress={() => onOpen(r.item.id)} />
+              </Group>
+            ))}
           </>
         ) : all.length ? (
           <Muted style={{ fontSize: 15, textAlign: 'center', paddingVertical: 40 }}>No matches for “{query}”.</Muted>
