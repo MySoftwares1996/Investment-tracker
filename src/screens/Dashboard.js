@@ -78,7 +78,7 @@ export default function Dashboard({ onGoto, onLoadSample, onRestore, onImport })
   const share = (v) => (all.current > 0 ? ((v / all.current) * 100).toFixed(1) : '0.0') + '%';
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
       {metalsNeedRates ? (
         <Pressable onPress={() => onGoto('metals')} style={[styles.notice, { backgroundColor: t.accentSoft }]}>
           <Text style={{ color: t.text }}>Gold & silver are valued at cost until you enter today's rates. <Text style={{ color: t.accent, fontWeight: '700' }}>Set rates →</Text></Text>

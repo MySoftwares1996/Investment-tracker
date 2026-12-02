@@ -11,7 +11,7 @@ export const TABS = [
 ];
 
 /** True while the on-screen keyboard is open. */
-function useKeyboardVisible() {
+export function useKeyboardVisible() {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setVisible(true));

@@ -158,7 +158,7 @@ function RatesPanel() {
   );
 }
 
-export default function CategoryScreen({ cat, onOpenForm, onImport }) {
+export default function CategoryScreen({ cat, onOpenForm }) {
   const t = useTheme();
   const { state, deleteItem, patchItem } = useStore();
   const [query, setQuery] = useState('');
@@ -202,17 +202,12 @@ export default function CategoryScreen({ cat, onOpenForm, onImport }) {
         <Kpi label="Invested" value={tile(s.invested)} />
         {cat.id === 'property' ? <Kpi label="Net equity" value={moneyShort(s.net)} sub={`after ${moneyShort(s.liability)} loans`} /> : null}
       </View>
-      <Row style={{ marginTop: 8, marginBottom: 10 }}>
-        <Button title={`+ Add ${cat.singular}`} variant="primary" onPress={() => onOpenForm({ catId: cat.id })} style={{ flex: 1, marginRight: 8 }} />
-        <Button title="CSV" onPress={csv} disabled={!all.length} accessibilityLabel={`Export ${cat.label} as CSV`} />
+      <Row style={{ marginTop: 8, marginBottom: 10, justifyContent: 'flex-end' }}>
+        <Button title="Export CSV" onPress={csv} disabled={!all.length} accessibilityLabel={`Export ${cat.label} as CSV`} />
       </Row>
-      {cat.id === 'stocks' && onImport ? (
-        <Button title="Import from screenshot" onPress={onImport} style={{ marginBottom: 10 }}
-          accessibilityLabel="Import stocks from a broker screenshot" />
-      ) : null}
       {cat.id === 'stocks' && all.length === 0 ? (
         <Muted style={{ marginBottom: 10, fontSize: 12 }}>
-          Take a screenshot of a stock's "Holding details" page in your broker app (scroll so the Breakdown list is visible) and import it. The values are read on your phone and checked against each other.
+          Tip: tap + and choose Import from screenshot. Use a screenshot of a stock's "Holding details" page (scroll so the Breakdown list is visible). The values are read on your phone and checked against each other.
         </Muted>
       ) : null}
       {all.length > 0 ? (
@@ -244,7 +239,7 @@ export default function CategoryScreen({ cat, onOpenForm, onImport }) {
       data={rows}
       keyExtractor={(r) => r.item.id}
       ListHeaderComponent={header}
-      contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: 16, paddingBottom: 110 }}
       keyboardShouldPersistTaps="handled"
       renderItem={({ item: row }) => (
         <HoldingCard
@@ -260,7 +255,7 @@ export default function CategoryScreen({ cat, onOpenForm, onImport }) {
       ListEmptyComponent={
         <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
           <Muted style={{ fontSize: 15, textAlign: 'center' }}>
-            {all.length ? `No matches for “${query}”.` : `No ${cat.label.toLowerCase()} added yet.\nTap “Add ${cat.singular}” to get started.`}
+            {all.length ? `No matches for “${query}”.` : `No ${cat.label.toLowerCase()} added yet.\nTap + to add one.`}
           </Muted>
         </Card>
       }

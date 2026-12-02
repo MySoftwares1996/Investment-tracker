@@ -14,7 +14,8 @@ import { checkAndDownload, describeRunning, restartApp, useUpdateState } from '.
 import Dashboard from './src/screens/Dashboard';
 import CategoryScreen from './src/screens/CategoryScreen';
 import HoldingForm from './src/components/HoldingForm';
-import BottomTabBar from './src/components/BottomTabBar';
+import BottomTabBar, { useKeyboardVisible } from './src/components/BottomTabBar';
+import AddMenu from './src/components/AddMenu';
 
 function Menu({ visible, onClose, onAction, themePref, updateHint }) {
   const t = useTheme();
@@ -54,6 +55,8 @@ function Main() {
   const [queue, setQueue] = useState([]); // screenshot imports waiting for review
   const [busy, setBusy] = useState(null);
   const [menu, setMenu] = useState(false);
+  const [addMenu, setAddMenu] = useState(false);
+  const keyboard = useKeyboardVisible();
   const insets = useSafeAreaInsets();
   const { isUpdatePending } = useUpdateState();
 
@@ -197,13 +200,21 @@ function Main() {
             <Text style={{ color: theme.accentInk, fontWeight: '700' }}>Restart ›</Text>
           </Pressable>
         ) : null}
-        {!ready ? (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={theme.accent} /></View>
-        ) : cat ? (
-          <CategoryScreen key={cat.id} cat={cat} onOpenForm={setForm} onImport={importScreenshots} />
-        ) : (
-          <Dashboard onGoto={setTab} onLoadSample={loadSample} onRestore={restore} onImport={() => { setTab('stocks'); importScreenshots(); }} />
-        )}
+        <View style={{ flex: 1 }}>
+          {!ready ? (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={theme.accent} /></View>
+          ) : cat ? (
+            <CategoryScreen key={cat.id} cat={cat} onOpenForm={setForm} />
+          ) : (
+            <Dashboard onGoto={setTab} onLoadSample={loadSample} onRestore={restore} onImport={() => { setTab('stocks'); importScreenshots(); }} />
+          )}
+          {ready && !keyboard ? (
+            <Pressable onPress={() => setAddMenu(true)} accessibilityRole="button" accessibilityLabel="Add"
+              style={({ pressed }) => [styles.fab, { backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1 }]}>
+              <Text style={{ color: theme.accentInk, fontSize: 32, lineHeight: 34, fontWeight: '300' }}>+</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <BottomTabBar tab={tab} onChange={setTab} />
       </View>
       <HoldingForm target={form} onClose={closeForm} />
@@ -216,6 +227,8 @@ function Main() {
           </View>
         </View>
       </Modal>
+      <AddMenu visible={addMenu} currentCat={cat ? cat.id : null} onClose={() => setAddMenu(false)}
+        onAdd={(catId) => { setTab(catId); setForm({ catId }); }} onImport={importScreenshots} />
       <Menu visible={menu} onClose={() => setMenu(false)} onAction={onAction} themePref={prefs.theme} updateHint={describeRunning()} />
     </ThemeContext.Provider>
   );
@@ -238,6 +251,7 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingTop: 8 },
   grabber: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 6 },
+  fab: { position: 'absolute', right: 16, bottom: 16, width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   updateBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
   busy: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   busyBox: { borderRadius: 16, paddingVertical: 24, paddingHorizontal: 32, alignItems: 'center' },
