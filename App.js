@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Modal, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Calc from './src/calc';
 import { CATEGORIES } from './src/categories';
-import { palettes, ThemeContext, useTheme } from './src/theme';
-import { countHoldings, emptyState, sampleData, StoreProvider, useStore } from './src/store';
+import { palettes, ThemeContext, toneColor, useTheme } from './src/theme';
+import { countHoldings, emptyState, rowsFor, sampleData, StoreProvider, useStore } from './src/store';
+import { moneyShort, pct } from './src/format';
 import { exportBackup, exportCSV, pickBackup } from './src/backup';
 import { pickScreenshots, readStockScreenshot } from './src/importer/ocr';
 import { buildStockTarget } from './src/importer/targets';
@@ -12,7 +14,7 @@ import { checkAndDownload, describeRunning, restartApp, useUpdateState } from '.
 import Dashboard from './src/screens/Dashboard';
 import CategoryScreen from './src/screens/CategoryScreen';
 import HoldingForm from './src/components/HoldingForm';
-import DetailScreen from './src/screens/DetailScreen';
+import BottomTabBar, { useKeyboardVisible } from './src/components/BottomTabBar';
 import AddMenu from './src/components/AddMenu';
 
 function Menu({ visible, onClose, onAction, themePref, updateHint }) {
@@ -48,28 +50,23 @@ function Main() {
   const { state, prefs, ready, saveError, setPrefs, replaceAll } = useStore();
   const system = useColorScheme();
   const theme = palettes[prefs.theme || (system === 'dark' ? 'dark' : 'light')];
-  // Navigation is a small stack: Home, then a list, then one holding.
-  const [nav, setNav] = useState({ cat: null, id: null });
-  const go = (cat, id = null) => setNav({ cat, id });
+  const [tab, setTab] = useState('dashboard');
   const [form, setForm] = useState(null);
   const [queue, setQueue] = useState([]); // screenshot imports waiting for review
   const [busy, setBusy] = useState(null);
   const [menu, setMenu] = useState(false);
   const [addMenu, setAddMenu] = useState(false);
+  const keyboard = useKeyboardVisible();
   const insets = useSafeAreaInsets();
   const { isUpdatePending } = useUpdateState();
 
-  const goBack = () => {
-    if (nav.id) go(nav.cat);
-    else if (nav.cat) go(null);
-  };
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (nav.cat) { goBack(); return true; }
+      if (tab !== 'dashboard') { setTab('dashboard'); return true; }
       return false;
     });
     return () => sub.remove();
-  });
+  }, [tab]);
 
   useEffect(() => { if (saveError) Alert.alert('Storage problem', saveError); }, [saveError]);
 
@@ -96,7 +93,7 @@ function Main() {
         const first = failed[0];
         if (first && first.error) {
           // The text reader itself failed: that is an app problem, not a bad screenshot.
-          Alert.alert('Text recognition failed', `${first.error}\n\nThis is a problem inside the app, not with your screenshot. You can still add the stock by hand with + Add.`);
+          Alert.alert('Text recognition failed', `${first.error}\n\nThis is a problem inside the app, not with your screenshot. You can still add the stock with + Add stock.`);
         } else {
           const missing = first && first.analysis ? first.analysis.missing.join(', ') : '';
           Alert.alert(
@@ -106,7 +103,7 @@ function Main() {
         }
         return;
       }
-      go('stocks');
+      setTab('stocks');
       showNext(good.map((r, i) => buildStockTarget(state, r.analysis, { index: i + 1, total: good.length })));
       if (failed.length) {
         Alert.alert(`${failed.length} screenshot${failed.length > 1 ? 's' : ''} skipped`, 'They did not look like a stock holding-details page, or the text could not be read.');
@@ -118,10 +115,10 @@ function Main() {
   };
 
   const loadSample = () => {
-    const apply = () => { replaceAll(sampleData()); go(null); };
-    if (countHoldings(state) === 0) return apply();
+    const go = () => { replaceAll(sampleData()); setTab('dashboard'); };
+    if (countHoldings(state) === 0) return go();
     Alert.alert('Load sample data?', 'This replaces your current data. Back up first if you want to keep it.', [
-      { text: 'Cancel', style: 'cancel' }, { text: 'Replace', style: 'destructive', onPress: apply },
+      { text: 'Cancel', style: 'cancel' }, { text: 'Replace', style: 'destructive', onPress: go },
     ]);
   };
 
@@ -130,7 +127,7 @@ function Main() {
       const next = await pickBackup();
       if (!next) return;
       const n = countHoldings(next);
-      const apply = () => { replaceAll(next); go(null); Alert.alert('Restored', `${n} holdings restored.`); };
+      const apply = () => { replaceAll(next); setTab('dashboard'); Alert.alert('Restored', `${n} holdings restored.`); };
       if (countHoldings(state) === 0) return apply();
       Alert.alert('Restore backup?', `Replace your current ${countHoldings(state)} holdings with ${n} holdings from the backup?`, [
         { text: 'Cancel', style: 'cancel' }, { text: 'Replace', style: 'destructive', onPress: apply },
@@ -167,7 +164,7 @@ function Main() {
         }
         case 'clear':
           Alert.alert('Clear all data?', 'This deletes every holding and setting on this phone. Back up first if you want to keep them.', [
-            { text: 'Cancel', style: 'cancel' }, { text: 'Delete everything', style: 'destructive', onPress: () => { replaceAll(emptyState()); go(null); } },
+            { text: 'Cancel', style: 'cancel' }, { text: 'Delete everything', style: 'destructive', onPress: () => { replaceAll(emptyState()); setTab('dashboard'); } },
           ]);
           break;
         default:
@@ -177,27 +174,24 @@ function Main() {
     }
   };
 
-  const cat = CATEGORIES.find((c) => c.id === nav.cat);
-  const detailItem = cat && nav.id ? state.holdings[cat.id].find((x) => x.id === nav.id) : null;
-  const title = !cat ? 'Investment Tracker' : detailItem ? detailItem[cat.titleKey] : cat.label;
-  const openAddForm = (catId) => { go(catId); setForm({ catId }); };
+  const totals = Calc.summarize(CATEGORIES.map((c) => Calc.summarize(rowsFor(state, c).map((r) => r.v))));
+  const cat = CATEGORIES.find((c) => c.id === tab);
 
   return (
     <ThemeContext.Provider value={theme}>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
         <View style={styles.header}>
-          {cat ? (
-            <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} style={styles.backBtn}>
-              <Text style={{ color: theme.text, fontSize: 30, lineHeight: 32 }}>‹</Text>
-            </Pressable>
-          ) : null}
-          <Text numberOfLines={1} style={[styles.appTitle, { color: theme.text, flex: 1 }]}>{title}</Text>
-          {!cat ? (
-            <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="Menu" hitSlop={10} style={[styles.menuBtn, { backgroundColor: theme.surface2 }]}>
-              <Text style={{ color: theme.text, fontSize: 20, lineHeight: 22 }}>⋯</Text>
-            </Pressable>
-          ) : null}
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.appTitle, { color: theme.text }]}>{cat ? cat.label : 'Investment Tracker'}</Text>
+            <Text style={{ color: theme.muted, fontSize: 13 }}>
+              Net worth <Text style={{ color: theme.text, fontWeight: '700' }}>{moneyShort(totals.net)}</Text>
+              {totals.invested > 0 ? <Text style={{ color: toneColor(theme, totals.gain) }}>  {pct(totals.gainPct, 1)}</Text> : null}
+            </Text>
+          </View>
+          <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="Menu" hitSlop={10} style={[styles.menuBtn, { backgroundColor: theme.surface2 }]}>
+            <Text style={{ color: theme.text, fontSize: 20, lineHeight: 22 }}>⋯</Text>
+          </Pressable>
         </View>
         {isUpdatePending ? (
           <Pressable onPress={() => restartApp()} accessibilityRole="button" accessibilityLabel="Restart to install the downloaded update"
@@ -209,21 +203,19 @@ function Main() {
         <View style={{ flex: 1 }}>
           {!ready ? (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={theme.accent} /></View>
-          ) : cat && detailItem ? (
-            <DetailScreen
-              key={detailItem.id}
-              cat={cat}
-              id={detailItem.id}
-              onEdit={() => setForm({ catId: cat.id, id: detailItem.id })}
-              onDuplicate={() => { const { id, createdAt, updatedAt, ...rest } = detailItem; setForm({ catId: cat.id, prefill: rest }); }}
-              onClosed={() => go(cat.id)}
-            />
           ) : cat ? (
-            <CategoryScreen key={cat.id} cat={cat} onOpen={(id) => go(cat.id, id)} onAdd={() => setForm({ catId: cat.id })} onImport={importScreenshots} />
+            <CategoryScreen key={cat.id} cat={cat} onOpenForm={setForm} />
           ) : (
-            <Dashboard onOpenCat={(id) => go(id)} onAdd={() => setAddMenu(true)} onLoadSample={loadSample} onRestore={restore} onImport={importScreenshots} />
+            <Dashboard onGoto={setTab} onLoadSample={loadSample} onRestore={restore} onImport={() => { setTab('stocks'); importScreenshots(); }} />
           )}
+          {ready && !keyboard ? (
+            <Pressable onPress={() => setAddMenu(true)} accessibilityRole="button" accessibilityLabel="Add"
+              style={({ pressed }) => [styles.fab, { backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1 }]}>
+              <Text style={{ color: theme.accentInk, fontSize: 32, lineHeight: 34, fontWeight: '300' }}>+</Text>
+            </Pressable>
+          ) : null}
         </View>
+        <BottomTabBar tab={tab} onChange={setTab} />
       </View>
       <HoldingForm target={form} onClose={closeForm} />
       <Modal visible={!!busy} transparent animationType="fade" onRequestClose={() => {}}>
@@ -235,8 +227,8 @@ function Main() {
           </View>
         </View>
       </Modal>
-      <AddMenu visible={addMenu} currentCat={null} onClose={() => setAddMenu(false)}
-        onAdd={openAddForm} onImport={importScreenshots} />
+      <AddMenu visible={addMenu} currentCat={cat ? cat.id : null} onClose={() => setAddMenu(false)}
+        onAdd={(catId) => { setTab(catId); setForm({ catId }); }} onImport={importScreenshots} />
       <Menu visible={menu} onClose={() => setMenu(false)} onAction={onAction} themePref={prefs.theme} updateHint={describeRunning()} />
     </ThemeContext.Provider>
   );
@@ -259,7 +251,6 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingTop: 8 },
   grabber: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 6 },
-  backBtn: { width: 34, height: 40, justifyContent: 'center', marginLeft: -6 },
   fab: { position: 'absolute', right: 16, bottom: 16, width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   updateBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
   busy: { flex: 1, alignItems: 'center', justifyContent: 'center' },

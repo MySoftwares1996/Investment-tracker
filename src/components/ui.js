@@ -1,5 +1,4 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Text as SvgText } from 'react-native-svg';
 import { useTheme } from '../theme';
 
@@ -102,17 +101,6 @@ export function Donut({ parts, total, centerLabel, centerValue, size = 170 }) {
       <SvgText x={90} y={84} textAnchor="middle" fill={t.muted} fontSize={11}>{centerLabel}</SvgText>
       <SvgText x={90} y={106} textAnchor="middle" fill={t.text} fontSize={17} fontWeight="700">{centerValue}</SvgText>
     </Svg>
-  );
-}
-
-/** Bottom action bar docked above the system navigation. */
-export function Dock({ children }) {
-  const t = useTheme();
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 10, backgroundColor: t.bg, borderTopWidth: 1, borderColor: t.line }}>
-      {children}
-    </View>
   );
 }
 
