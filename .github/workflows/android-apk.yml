@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Publish a permanent GitHub Release with this tag, e.g. v1.0.0 (leave empty to only build)'
+        required: false
+        type: string
 
 permissions:
   contents: write # needed to attach the APK to a GitHub Release on tag builds
@@ -58,9 +63,17 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-      - name: Set version name from tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      # A release comes from a pushed v* tag, or from running the workflow by hand with a release_tag.
+      - name: Set version name from release tag
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        env:
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag must look like v1.0.0 (got '$TAG')"
+            exit 1
+          fi
+          echo "APP_VERSION=${TAG#v}" >> "$GITHUB_ENV"
 
       - name: Generate native Android project
         run: npx expo prebuild --platform android --clean --no-install
@@ -106,9 +119,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub Release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
           files: dist-apk/${{ steps.apk.outputs.name }}
           generate_release_notes: true

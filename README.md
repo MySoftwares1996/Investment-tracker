@@ -12,13 +12,12 @@ The Android **APK is built only by GitHub Actions**. No local Android Studio or 
 3. Copy it to your phone and open it. Allow "Install unknown apps" for your file manager or browser when prompted.
 
 Every push to any branch builds a new APK. You can also start one manually with **Run workflow**.
-For a proper release, push a tag such as `v1.0.0`:
+Workflow artifacts **expire after 30 days**. For an APK that never expires, publish a **GitHub Release**. Either:
 
-```bash
-git tag v1.0.0 && git push origin v1.0.0
-```
+- **From the GitHub website or app (no git needed):** Actions → **Build Android APK** → **Run workflow** → type a tag such as `v1.0.0` in **release_tag** → Run. When it finishes, the APK is on the repository's **Releases** page.
+- **Or push a tag:** `git tag v1.0.0 && git push origin v1.0.0`.
 
-The APK is then attached to a **GitHub Release** with that version number.
+The release is named after the tag, and the app's version number is set from it. Use a new tag (v1.0.1, v1.1.0…) for each release.
 Each build gets a higher Android version code (the workflow run number), so new APKs install over old ones and keep your data.
 
 ## Add a stock from a screenshot
