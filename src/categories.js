@@ -37,6 +37,7 @@ const CATEGORIES = [
     blurb: 'SIP and lump-sum mutual fund investments.',
     fields: [
       { key: 'scheme', label: 'Scheme name', short: 'Scheme', type: 'text', required: true, card: true, placeholder: 'e.g. Parag Parikh Flexi Cap – Direct Growth' },
+      { key: 'schemeCode', label: 'AMFI scheme code', type: 'text', placeholder: 'Optional, for live NAV (from mfapi.in)' },
       { key: 'amc', more: true, label: 'AMC', type: 'text' },
       { key: 'fundType', more: true, label: 'Category', type: 'select', card: true, options: ['Equity – Large cap', 'Equity – Mid cap', 'Equity – Small cap', 'Equity – Flexi / Multi cap', 'ELSS (tax saver)', 'Index fund / ETF', 'Hybrid', 'Debt', 'Liquid / Overnight', 'International', 'Other'] },
       { key: 'mode', more: true, label: 'Mode', type: 'select', options: ['SIP', 'Lump sum', 'SIP + Lump sum'], card: true },

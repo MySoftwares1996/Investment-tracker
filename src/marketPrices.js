@@ -50,20 +50,22 @@ const navDate = (s) => { const m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(String(s
 
 const STOP = new Set(['fund', 'plan', 'option', 'scheme', 'the', 'of', 'and', 'a', 'mutual', 'fof', 'india']);
 const words = (s) => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
-const keyWords = (s) => words(s).filter((w) => !STOP.has(w));
+/** Brackets hold former names ("(erstwhile Bluechip Fund)"), which are not part of what the fund is. */
+const keyWords = (s) => words(String(s || '').replace(/\([^)]*\)/g, ' ')).filter((w) => !STOP.has(w));
+const NEUTRAL = new Set(['direct', 'growth', 'regular', 'option', 'plan']);
 
 /**
  * How well a scheme name matches the name the user holds, 0..1.
- * Every distinctive word of the held name must be present ("Mid Cap" is not "Large Cap");
- * Direct beats Regular and Growth beats IDCW / dividend unless the held name says otherwise.
+ * Every distinctive word of the held name must be present, and the scheme may not add distinctive words of its own
+ * ("Large Cap" is not "Large & Mid Cap"). Direct beats Regular and Growth beats IDCW / dividend unless the held name says otherwise.
  */
 function fundScore(held, candidate) {
   const q = keyWords(held); const c = new Set(keyWords(candidate));
   if (!q.length) return 0;
   const cover = q.filter((w) => c.has(w)).length / q.length;
   const qs = new Set(q);
-  const extra = [...c].filter((w) => !qs.has(w) && !['direct', 'growth', 'regular'].includes(w)).length;
-  let score = 0.8 * cover + 0.2 * (1 / (1 + extra * 0.5));
+  const extra = [...c].filter((w) => !qs.has(w) && !NEUTRAL.has(w) && !['idcw', 'dividend', 'payout', 'reinvestment', 'bonus'].includes(w)).length;
+  let score = 0.8 * cover + 0.2 - 0.5 * extra;
   const bad = (w) => c.has(w) && !qs.has(w);
   if (bad('idcw') || bad('dividend') || bad('payout') || bad('reinvestment') || bad('bonus')) score -= 0.25;
   if (c.has('regular') && !qs.has('regular')) score -= 0.12;
@@ -72,30 +74,32 @@ function fundScore(held, candidate) {
   return Math.max(0, Math.min(1, score));
 }
 
-/** Pick the best scheme for a held name from a search list, or null when nothing is close enough. */
-function bestFund(held, list) {
-  let best = null;
-  (list || []).forEach((x) => {
-    const score = fundScore(held, x.schemeName);
-    const cover = keyWords(held).filter((w) => new Set(keyWords(x.schemeName)).has(w)).length / Math.max(1, keyWords(held).length);
-    if (cover >= 0.8 && score >= 0.6 && (!best || score > best.score)) best = { schemeCode: String(x.schemeCode), schemeName: x.schemeName, score };
-  });
-  return best;
+/** Acceptable schemes for a held name from a search list, best first. */
+function rankFunds(held, list) {
+  const hw = keyWords(held);
+  return (list || []).map((x) => {
+    const cw = new Set(keyWords(x.schemeName));
+    const cover = hw.filter((w) => cw.has(w)).length / Math.max(1, hw.length);
+    return { schemeCode: String(x.schemeCode), schemeName: x.schemeName, score: fundScore(held, x.schemeName), cover };
+  }).filter((x) => x.cover >= 0.8 && x.score >= 0.6).sort((a, b) => b.score - a.score);
 }
+const bestFund = (held, list) => rankFunds(held, list)[0] || null;
 
-async function findFund(name, fetchFn) {
+/** Acceptable schemes for a held name, best first (searches with 4, 3 then 2 words). */
+async function findFunds(name, fetchFn) {
   const getJson = makeGet(fetchFn);
-  const ws = words(name).filter((w) => !['direct', 'growth', 'plan'].includes(w));
+  const ws = words(String(name || '').replace(/\([^)]*\)/g, ' ')).filter((w) => !['direct', 'growth', 'plan'].includes(w));
+  const seen = new Map();
   for (const n of [4, 3, 2]) {
     if (ws.length < Math.min(n, 2)) continue;
-    const q = ws.slice(0, n).join(' ');
     let list;
-    try { list = await getJson(`https://api.mfapi.in/mf/search?q=${encodeURIComponent(q)}`); } catch (e) { continue; }
-    const hit = bestFund(name, Array.isArray(list) ? list : []);
-    if (hit) return hit;
+    try { list = await getJson(`https://api.mfapi.in/mf/search?q=${encodeURIComponent(ws.slice(0, n).join(' '))}`); } catch (e) { continue; }
+    rankFunds(name, Array.isArray(list) ? list : []).forEach((x) => { if (!seen.has(x.schemeCode)) seen.set(x.schemeCode, x); });
+    if (seen.size) break;
   }
-  return null;
+  return [...seen.values()].sort((a, b) => b.score - a.score).slice(0, 3);
 }
+async function findFund(name, fetchFn) { return (await findFunds(name, fetchFn))[0] || null; }
 
 /** Latest NAV for a scheme code: { code, name, nav, date, prevNav, changePct }. */
 async function fundNav(code, fetchFn) {
@@ -198,4 +202,4 @@ async function metalRates({ adjustPct = DEFAULT_ADJUST, fetchFn } = {}) {
   return out;
 }
 
-module.exports = { METALS, DEFAULT_ADJUST, fundScore, bestFund, findFund, fundNav, toSymbol, stockQuote, findStock, stockQueries, metalRates };
+module.exports = { METALS, DEFAULT_ADJUST, fundScore, bestFund, rankFunds, findFund, findFunds, fundNav, toSymbol, stockQuote, findStock, stockQueries, metalRates };

@@ -12,6 +12,13 @@ const M = require('./marketPrices');
 /** A screen title glued on by an older import ("f Investment details HDFC Mid Cap …") is not part of the name. */
 const cleanScheme = (n) => String(n || '').replace(/^\W*(?:[A-Za-z]\s+)?(?:holding|investment|fund|scheme|folio)\s+details\s*/i, '').trim();
 
+/** What a unit of this fund cost you: the middle purchase NAV, else the saved NAV. */
+function referenceNav(it) {
+  const prices = (Array.isArray(it.lots) ? it.lots : []).map((l) => Number(l.price)).filter((x) => x > 0).sort((a, b) => a - b);
+  if (prices.length) return prices[Math.floor(prices.length / 2)];
+  return Number(it.nav) > 0 ? Number(it.nav) : null;
+}
+
 const LINK_KEYS = ['symbol', 'schemeCode', 'schemeName', 'priceDate', 'navDate'];
 
 async function inBatches(list, size, fn) {
@@ -44,14 +51,23 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
   if (which.includes('mf')) {
     await inBatches(state.holdings.mf || [], 4, async (it) => {
       try {
-        let code = it.schemeCode; let name = it.schemeName;
-        if (!code) {
-          const hit = await M.findFund(cleanScheme(it.scheme), fetchFn);
-          if (!hit) throw new Error('fund not found by name');
-          code = hit.schemeCode; name = hit.schemeName;
+        const scheme = cleanScheme(it.scheme);
+        const ref = referenceNav(it);
+        // A NAV far from what this fund has cost per unit means the wrong scheme was matched.
+        const plausible = (nav) => !ref || (nav / ref >= 0.25 && nav / ref <= 4);
+        let chosen = null; let rejected = null;
+        if (it.schemeCode) {
+          try { const n = await M.fundNav(it.schemeCode, fetchFn); if (plausible(n.nav)) chosen = { n, code: String(it.schemeCode), name: it.schemeName }; else rejected = n; } catch (e) { rejected = rejected || null; }
         }
-        const n = await M.fundNav(code, fetchFn);
-        patches.push({ catId: 'mf', id: it.id, patch: { ...(cleanScheme(it.scheme) !== it.scheme ? { scheme: cleanScheme(it.scheme) } : {}), nav: n.nav, schemeCode: code, schemeName: name || n.name || undefined, navDate: n.date || today } });
+        if (!chosen) {
+          for (const hit of await M.findFunds(scheme, fetchFn)) {
+            const n = await M.fundNav(hit.schemeCode, fetchFn);
+            if (plausible(n.nav)) { chosen = { n, code: hit.schemeCode, name: hit.schemeName }; break; }
+            rejected = rejected || n;
+          }
+        }
+        if (!chosen) throw new Error(rejected ? `matched a fund with NAV ${rejected.nav}, which does not fit your purchases (about ${Math.round(ref)}). Enter its AMFI scheme code` : 'fund not found by name. Enter its AMFI scheme code');
+        patches.push({ catId: 'mf', id: it.id, patch: { ...(scheme !== it.scheme ? { scheme } : {}), nav: chosen.n.nav, schemeCode: chosen.code, schemeName: chosen.name || chosen.n.name || undefined, navDate: chosen.n.date || today } });
         updated += 1;
       } catch (e) { failed.push({ name: it.scheme, why: e.message }); }
     });

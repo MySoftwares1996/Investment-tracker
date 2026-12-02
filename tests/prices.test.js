@@ -71,7 +71,7 @@ test('refresh: updates stocks, funds and rates, remembers symbols and scheme cod
     settings: {},
     holdings: {
       stocks: [{ id: 'a', name: 'ITC', currentPrice: 1 }, { id: 'b', name: 'Eternal (Zomato)', currentPrice: 1 }, { id: 'c', name: 'ZZZ', symbol: 'ZZZ.NS' }],
-      mf: [{ id: 'f', scheme: 'Flexi Cap Fund - Direct Growth', nav: 1 }],
+      mf: [{ id: 'f', scheme: 'Flexi Cap Fund - Direct Growth', nav: 50 }],
       metals: [{ id: 'm', metal: 'Gold' }], property: [], epf: [], others: [],
     },
     transactions: [],
@@ -124,4 +124,27 @@ test('broker names are searched in several forms and the listing must match the 
   assert.equal((await M.findStock('Eternal (Zomato)', net)).symbol, 'ETERNAL.NS');
   assert.equal((await M.findStock('Shradha AI Tech.', net)).symbol, 'SHRADHA.BO');
   assert.equal(await M.findStock('Nothing Matches', net), null);
+});
+
+test('Large Cap is not Large & Mid Cap, and a former name in brackets is ignored', () => {
+  const list = [
+    { schemeCode: 1, schemeName: 'ICICI Prudential Large & Mid Cap Fund - Direct Plan - Growth' },
+    { schemeCode: 2, schemeName: 'ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund) - Direct Plan - Growth' },
+  ];
+  assert.equal(M.bestFund('ICICI Prudential Large Cap Fund Direct Growth', list).schemeCode, '2');
+  assert.equal(M.bestFund('ICICI Prudential Large Cap Fund Direct Growth', [list[0]]), null);
+});
+
+test('a wrongly saved scheme code is dropped when its NAV does not fit the purchases, and the right fund is used', async () => {
+  const net = fakeNet([
+    [/mf\/search/, [{ schemeCode: 1, schemeName: 'ICICI Prudential Large & Mid Cap Fund - Direct Plan - Growth' }, { schemeCode: 2, schemeName: 'ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund) - Direct Plan - Growth' }]],
+    [/mf\/1$/, { meta: {}, data: [{ date: '01-12-2026', nav: '1149.31' }] }],
+    [/mf\/2$/, { meta: {}, data: [{ date: '01-12-2026', nav: '127.03' }] }],
+  ]);
+  const state = { settings: {}, holdings: { stocks: [], metals: [], mf: [{ id: 'f', scheme: 'ICICI Prudential Large Cap Fund Direct Growth', schemeCode: '1', nav: 1149.31, lots: [{ amount: 100, units: 1, price: 112.85 }, { amount: 100, units: 1, price: 117.9 }, { amount: 100, units: 1, price: 128.05 }] }] } };
+  const res = await refreshPrices(state, { fetchFn: net });
+  assert.equal(res.failed.length, 0);
+  const next = applyRefresh(state, res);
+  assert.equal(next.holdings.mf[0].nav, 127.03);
+  assert.equal(next.holdings.mf[0].schemeCode, '2');
 });
