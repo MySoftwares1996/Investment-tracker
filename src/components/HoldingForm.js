@@ -272,15 +272,12 @@ export default function HoldingForm({ target, onClose }) {
   const cat = target ? CATEGORIES.find((c) => c.id === target.catId) : null;
   const [draft, setDraft] = useState({});
   const [picker, setPicker] = useState(null);
-  const [showMore, setShowMore] = useState(false);
 
   useEffect(() => {
     if (!target || !cat) return;
     const existing = target.id ? state.holdings[cat.id].find((x) => x.id === target.id) : null;
     const base = existing ? { ...existing, ...(target.prefill || {}) } : { ...(DEFAULTS[cat.id] || {}), ...(target.prefill || {}) };
     setDraft(toDraft(cat, base));
-    // Start simple: only the essentials, unless this came from a screenshot or has purchase history.
-    setShowMore(!!target.import || (Array.isArray(base.lots) && base.lots.length > 0));
     // Only reset when a new target opens, not on every state change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
@@ -309,7 +306,6 @@ export default function HoldingForm({ target, onClose }) {
   );
   const moreFields = cat.fields.filter((f) => f.more);
   const lotsField = cat.fields.find((f) => f.type === 'lots');
-  const moreFilled = moreFields.filter((f) => (f.type === 'lots' ? (draft.lots || []).length > 0 : (draft[f.key] || '').trim() !== '')).length;
 
   const save = () => {
     if (incompleteLots(draft).length) {
@@ -351,17 +347,6 @@ export default function HoldingForm({ target, onClose }) {
           {target.import ? <ImportBanner info={target.import} /> : null}
           {renderGroup(cat.fields.filter((f) => !f.more))}
           {moreFields.length ? (
-            <View style={{ marginTop: 16 }}>
-              <Group>
-                <Pressable onPress={() => setShowMore((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: showMore }}
-                  accessibilityLabel={showMore ? 'Hide extra details' : 'Show more details'} style={styles.moreRow}>
-                  <Text style={{ color: t.text, fontSize: 16, flex: 1 }}>More details{!showMore && moreFilled > 0 ? `  ·  ${moreFilled} filled` : ''}</Text>
-                  <Text style={{ color: t.muted, fontSize: 18 }}>{showMore ? '⌃' : '⌄'}</Text>
-                </Pressable>
-              </Group>
-            </View>
-          ) : null}
-          {showMore ? (
             <View style={{ marginTop: 16 }}>
               {renderGroup(moreFields.filter((f) => f.type !== 'lots'))}
               {lotsField ? <View style={{ marginTop: 4 }}><LotsEditor f={lotsField} lots={draft.lots || []} onChange={(v) => set('lots', v)} /></View> : null}
@@ -407,7 +392,6 @@ const styles = StyleSheet.create({
   selectValue: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center' },
   notes: { fontSize: 16, minHeight: 64, textAlignVertical: 'top', padding: 0, marginTop: 4 },
   hint: { fontSize: 12, marginTop: 4 },
-  moreRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 14 },
   banner: { borderRadius: 16, padding: 14, marginBottom: 16 },
   preview: { paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   backdrop: { flex: 1, justifyContent: 'flex-end' },
