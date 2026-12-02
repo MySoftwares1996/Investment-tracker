@@ -58,10 +58,53 @@ Also:
 - **CSV export** per tab or for everything, for Excel or Google Sheets.
 - Light, dark or system theme, and a sample portfolio to explore (⋯ menu).
 
+## Over-the-air updates
+
+Instead of installing a new APK for every change, the app can download updates by itself.
+After a one-time setup, every push to the default branch publishes the new app code to
+[Expo EAS Update](https://expo.dev/eas-update) (a free Expo account is enough for a personal app). Installed apps check
+for an update each time they open, download it in the background, and show a green **"A new version is ready · Restart"**
+bar. You can also check by hand from **⋯ → Check for updates**. Your saved data is untouched.
+
+### One-time setup (all on websites, no command line)
+
+1. Create a free account at [expo.dev](https://expo.dev), then **create a project** with the slug `investment-tracker`
+   and copy its **Project ID** (a long id like `1b2c3d4e-5f60-…`) from the project page.
+2. On expo.dev open **Account settings → Access tokens** and create a token. Copy it.
+3. In this GitHub repository open **Settings → Secrets and variables → Actions** and add:
+   - under **Variables**: `EAS_PROJECT_ID` = the project ID from step 1
+   - under **Secrets**: `EXPO_TOKEN` = the token from step 2
+4. Run **Actions → Build Android APK → Run workflow** once and install that APK. This APK knows where to look for updates.
+   (APKs built before this setup cannot receive updates.)
+
+From then on, push your change and the **Publish over-the-air update** workflow sends it to the app. Until the variable and the
+secret exist, that workflow simply says "not set up" and does nothing, and the app is built with updates off.
+
+### What an update can and cannot change
+
+- **Can:** screens, calculations, screenshot-import logic, texts, colours, bug fixes. That is the JavaScript part of the app.
+- **Cannot:** anything that needs new native code, such as adding or upgrading a library with Android code, a permission, the
+  app icon or a build setting. Those need a new APK.
+
+The app only accepts updates built for the same **runtime version** (`runtimeVersion` in `app.json`). A test
+(`scripts/native-snapshot.js`) fails the build whenever native code changes without a bump, so an update can never reach an
+app that is missing the native code it needs. When it fails: bump `runtimeVersion` in `app.json`, build and install a new APK,
+then run `npm run native:lock`.
+
+### If an update has a bug
+
+Push a fix; it reaches the app the same way. To go back to the version built into the APK, open expo.dev → your project →
+**Updates** and roll back, or run `npx eas-cli update:rollback`.
+
+### Privacy
+
+When updates are turned on, the app contacts Expo's update server at launch. It sends only the app's runtime version, platform and
+channel name, never your holdings. With updates off (no `EAS_PROJECT_ID`) the app makes no network requests at all.
+
 ## Your data
 
 Data is stored on the device with AsyncStorage. Uninstalling the app or clearing its storage deletes it,
-so **use ⋯ → Back up data regularly**. Prices, NAVs and gold rates are entered by you; the app makes no network requests.
+so **use ⋯ → Back up data regularly**. Prices, NAVs and gold rates are entered by you. The only network use is the optional update check described above.
 
 ## Signing with your own key (recommended)
 
@@ -95,8 +138,12 @@ src/importer/              screenshot import: ML Kit OCR glue, parser + accuracy
 src/screens/               Dashboard, CategoryScreen
 src/components/            HoldingForm, shared UI (cards, KPIs, donut chart)
 plugins/withReleaseSigning.js   signs release builds when CI provides a keystore
-app.json / app.config.js   Expo config (CI sets versionCode and version)
+app.json / app.config.js   Expo config (CI sets versionCode, version and the OTA project)
+scripts/native-snapshot.js guard: native code changes require a runtimeVersion bump
+native-runtime.lock.json   recorded native snapshot for that guard
+patches/                   patch-package fixes applied to node_modules on install
 .github/workflows/android-apk.yml   APK build
+.github/workflows/ota-update.yml    publishes over-the-air updates
 ```
 
 The `android/` folder is not committed: CI generates it with `expo prebuild` on every build.

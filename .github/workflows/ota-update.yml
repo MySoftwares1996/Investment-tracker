@@ -1,0 +1,80 @@
+name: Publish over-the-air update
+
+# Publishes the app's JavaScript and assets to Expo's EAS Update service so installed
+# apps pick up changes without a new APK. Runs on every push to the default branch.
+#
+# One-time setup (see README, "Over-the-air updates"):
+#   - repository variable  EAS_PROJECT_ID  (the project ID from expo.dev)
+#   - repository secret    EXPO_TOKEN      (an access token from expo.dev)
+# Until both exist this workflow does nothing.
+#
+# Only JavaScript changes can be delivered this way. Adding or upgrading a native module
+# needs a new APK, and the tests fail until "runtimeVersion" in app.json is bumped, so a
+# JS update can never reach an installed app that lacks the native code it needs.
+
+on:
+  push:
+    paths-ignore:
+      - '**.md'
+      - '.github/**'
+      - 'tests/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ota-update
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Test and publish update
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      CI: '1'
+    steps:
+      - name: Check that updates are set up
+        id: setup
+        run: |
+          if [ -z "$EAS_PROJECT_ID" ] || [ -z "$EXPO_TOKEN" ]; then
+            echo "::notice::Over-the-air updates are not set up yet (needs the EAS_PROJECT_ID variable and EXPO_TOKEN secret). Nothing to publish."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out code
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.setup.outputs.ready == 'true'
+        run: npm ci
+
+      # Includes the native-code guard: fails if native modules changed without a runtimeVersion bump.
+      - name: Run unit tests
+        if: steps.setup.outputs.ready == 'true'
+        run: npm test
+
+      - name: Publish update to the production channel
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          MESSAGE=$(printf '%s' "${COMMIT_MESSAGE:-$GITHUB_SHA}" | head -n 1 | cut -c1-200)
+          EAS="npx --yes eas-cli@27.11.0"
+          # The channel must exist before an update can be published to it (a no-op once it does).
+          $EAS channel:view production --non-interactive > /dev/null 2>&1 || $EAS channel:create production --non-interactive
+          $EAS update --channel production --environment production --platform android --message "$MESSAGE" --non-interactive

@@ -28,6 +28,8 @@ jobs:
       ANDROID_VERSION_CODE: ${{ github.run_number }}
       # Build for real phones only (32- and 64-bit ARM): smaller APK, faster build.
       ABIS: armeabi-v7a,arm64-v8a
+      # Turns on over-the-air updates in the built app (see the README). Empty = updates off.
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
 
     steps:
       - name: Check out code

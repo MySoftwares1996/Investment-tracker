@@ -1,0 +1,22 @@
+{
+  "runtimeVersion": "1",
+  "nativeDependencies": {
+    "@infinitered/react-native-mlkit-text-recognition": "5.0.1",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/datetimepicker": "9.2.1",
+    "expo": "58.1.0",
+    "expo-document-picker": "58.0.5",
+    "expo-file-system": "58.0.15",
+    "expo-image-picker": "58.0.10",
+    "expo-sharing": "58.0.24",
+    "expo-status-bar": "58.0.5",
+    "expo-system-ui": "58.0.7",
+    "expo-updates": "58.0.23",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "5.11.1",
+    "react-native-svg": "15.16.0"
+  },
+  "patches": "45df871373f8fc72",
+  "appConfig": "5e658c19f37520a1",
+  "configPluginsAndAssets": "f0a36781ae147455"
+}

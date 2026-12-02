@@ -10,6 +10,7 @@ import { moneyShort, pct } from './src/format';
 import { exportBackup, exportCSV, pickBackup } from './src/backup';
 import { pickScreenshots, readStockScreenshot } from './src/importer/ocr';
 import { buildStockTarget } from './src/importer/targets';
+import { checkAndDownload, describeRunning, restartApp, useUpdateState } from './src/updates';
 import Dashboard from './src/screens/Dashboard';
 import CategoryScreen from './src/screens/CategoryScreen';
 import HoldingForm from './src/components/HoldingForm';
@@ -54,7 +55,7 @@ function TabBar({ tab, onChange }) {
   );
 }
 
-function Menu({ visible, onClose, onAction, themePref }) {
+function Menu({ visible, onClose, onAction, themePref, updateHint }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const Item = ({ label, action, danger, hint }) => (
@@ -74,6 +75,7 @@ function Menu({ visible, onClose, onAction, themePref }) {
           <Item label="Restore from backup" hint="Replace data on this phone with a backup file" action="restore" />
           <Item label="Export all as CSV" hint="Open in Excel or Google Sheets" action="csvAll" />
           <Item label={`Theme: ${themeLabel}`} hint="Tap to switch System → Light → Dark" action="theme" />
+          <Item label="Check for updates" hint={updateHint} action="update" />
           <Item label="Load sample data" action="sample" />
           <Item label="Clear all data" action="clear" danger />
         </Pressable>
@@ -92,6 +94,7 @@ function Main() {
   const [busy, setBusy] = useState(null);
   const [menu, setMenu] = useState(false);
   const insets = useSafeAreaInsets();
+  const { isUpdatePending } = useUpdateState();
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -178,6 +181,23 @@ function Main() {
         case 'csvAll': await exportCSV(state, null); break;
         case 'theme': setPrefs((p) => ({ ...p, theme: p.theme === null || p.theme === undefined ? 'light' : p.theme === 'light' ? 'dark' : null })); break;
         case 'sample': loadSample(); break;
+        case 'update': {
+          setBusy('Checking for updates…');
+          const r = await checkAndDownload();
+          setBusy(null);
+          if (r.status === 'disabled') {
+            Alert.alert('Updates are not set up', 'This build was made without over-the-air updates, so new versions arrive as a new APK. See "Over-the-air updates" in the README to turn them on.');
+          } else if (r.status === 'current') {
+            Alert.alert('You are up to date', 'You already have the latest version.');
+          } else if (r.status === 'ready') {
+            Alert.alert('Update ready', 'The new version is downloaded. Restart the app to use it.', [
+              { text: 'Later', style: 'cancel' }, { text: 'Restart now', onPress: () => restartApp() },
+            ]);
+          } else {
+            Alert.alert("Couldn't check for updates", r.message + '\n\nCheck your internet connection and try again.');
+          }
+          break;
+        }
         case 'clear':
           Alert.alert('Clear all data?', 'This deletes every holding and setting on this phone. Back up first if you want to keep them.', [
             { text: 'Cancel', style: 'cancel' }, { text: 'Delete everything', style: 'destructive', onPress: () => { replaceAll(emptyState()); setTab('dashboard'); } },
@@ -210,6 +230,13 @@ function Main() {
           </Pressable>
         </View>
         <TabBar tab={tab} onChange={setTab} />
+        {isUpdatePending ? (
+          <Pressable onPress={() => restartApp()} accessibilityRole="button" accessibilityLabel="Restart to install the downloaded update"
+            style={[styles.updateBar, { backgroundColor: theme.accent }]}>
+            <Text style={{ color: theme.accentInk, fontWeight: '700', flex: 1 }}>A new version is ready</Text>
+            <Text style={{ color: theme.accentInk, fontWeight: '700' }}>Restart ›</Text>
+          </Pressable>
+        ) : null}
         {!ready ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={theme.accent} /></View>
         ) : cat ? (
@@ -229,7 +256,7 @@ function Main() {
           </View>
         </View>
       </Modal>
-      <Menu visible={menu} onClose={() => setMenu(false)} onAction={onAction} themePref={prefs.theme} />
+      <Menu visible={menu} onClose={() => setMenu(false)} onAction={onAction} themePref={prefs.theme} updateHint={describeRunning()} />
     </ThemeContext.Provider>
   );
 }
@@ -253,6 +280,7 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingTop: 8 },
   grabber: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 6 },
+  updateBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
   busy: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   busyBox: { borderRadius: 16, paddingVertical: 24, paddingHorizontal: 32, alignItems: 'center' },
   menuItem: { paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },

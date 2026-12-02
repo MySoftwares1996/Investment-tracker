@@ -14,6 +14,7 @@
     "expo-sharing": "~58.0.24",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-updates": "~58.0.23",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1",
@@ -25,7 +26,8 @@
     "test": "node --test",
     "bundle:android": "expo export --platform android --output-dir dist",
     "prebuild:android": "expo prebuild --platform android --clean --no-install",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package",
+    "native:lock": "node scripts/native-snapshot.js --write"
   },
   "private": true,
   "description": "Investment tracker for stocks, mutual funds, gold & silver, property, EPF and more (React Native / Expo, Android).",
