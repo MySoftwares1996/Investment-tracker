@@ -7,11 +7,12 @@ import { Group, ListRow } from './ui';
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The "+" chooser: add any kind of holding, or import stocks from a screenshot. */
-export default function AddMenu({ visible, currentCat, onClose, onAdd, onImport }) {
+export default function AddMenu({ visible, currentCat, onClose, onAdd, onEntry, onImport }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   // The type you are looking at comes first.
-  const cats = [...CATEGORIES].sort((a, b) => (b.id === currentCat) - (a.id === currentCat));
+  // Stocks and funds are added with New entry; the other asset types keep their own forms.
+  const cats = CATEGORIES.filter((c) => c.id !== 'stocks' && c.id !== 'mf').sort((a, b) => (b.id === currentCat) - (a.id === currentCat));
   const pick = (fn) => () => { onClose(); setTimeout(fn, 250); };
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -19,6 +20,11 @@ export default function AddMenu({ visible, currentCat, onClose, onAdd, onImport 
         <Pressable style={[styles.sheet, { backgroundColor: t.bg, paddingBottom: insets.bottom + 12 }]} onPress={() => {}}>
           <View style={[styles.grabber, { backgroundColor: t.line }]} />
           <Text style={[styles.title, { color: t.text }]}>Add to your portfolio</Text>
+          <Group inset={56}>
+            <ListRow icon="plus" color={t.accent} title="New entry" subtitle="Buy, SIP or sell a stock or mutual fund"
+              accessibilityLabel="New entry" chevron onPress={pick(onEntry)} />
+          </Group>
+          <View style={{ height: 14 }} />
           <Group inset={56}>
             {cats.map((c) => (
               <ListRow key={c.id} icon={c.icon} color={t[c.colorKey]} title={c.id === 'others' ? 'Other investment' : cap(c.singular)}

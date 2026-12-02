@@ -72,21 +72,21 @@ function fromDraft(cat, draft) {
 
 // ------------------------------------------------------------------ pickers --
 
-function SelectPicker({ visible, title, options, value, onPick, onClose, allowEmpty }) {
+export function SelectPicker({ visible, title, options, value, onPick, onClose, allowEmpty }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const data = allowEmpty ? ['', ...options] : options;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={[styles.backdrop, { backgroundColor: t.overlay }]} onPress={onClose}>
-        <Pressable style={[styles.sheet, { backgroundColor: t.surface, paddingBottom: insets.bottom + 8 }]} onPress={() => {}}>
-          <View style={[styles.grabber, { backgroundColor: t.line }]} />
-          <Text style={[styles.sheetTitle, { color: t.text }]}>{title}</Text>
+      <Pressable style={[formStyles.backdrop, { backgroundColor: t.overlay }]} onPress={onClose}>
+        <Pressable style={[formStyles.sheet, { backgroundColor: t.surface, paddingBottom: insets.bottom + 8 }]} onPress={() => {}}>
+          <View style={[formStyles.grabber, { backgroundColor: t.line }]} />
+          <Text style={[formStyles.sheetTitle, { color: t.text }]}>{title}</Text>
           <FlatList
             data={data}
             keyExtractor={(o) => o || '__none'}
             renderItem={({ item: o }) => (
-              <Pressable onPress={() => onPick(o)} style={({ pressed }) => [styles.option, { borderColor: t.line, backgroundColor: pressed ? t.surface2 : 'transparent' }]}>
+              <Pressable onPress={() => onPick(o)} style={({ pressed }) => [formStyles.option, { borderColor: t.line, backgroundColor: pressed ? t.surface2 : 'transparent' }]}>
                 <Text style={{ color: o ? t.text : t.muted, fontSize: 17, flex: 1 }}>{o || 'None'}</Text>
                 {o === value ? <Text style={{ color: t.accent, fontSize: 18, fontWeight: '700' }}>✓</Text> : null}
               </Pressable>
@@ -99,10 +99,10 @@ function SelectPicker({ visible, title, options, value, onPick, onClose, allowEm
 }
 
 /** A date shown as the value of a row: native picker on Android, typed YYYY-MM-DD elsewhere. */
-function DateValue({ value, onChange, label }) {
+export function DateValue({ value, onChange, label }) {
   const t = useTheme();
   if (Platform.OS !== 'android') {
-    return <TextInput style={[styles.valueInput, { color: t.text }]} value={value || ''} onChangeText={onChange} placeholder="YYYY-MM-DD" placeholderTextColor={t.muted} accessibilityLabel={label} />;
+    return <TextInput style={[formStyles.valueInput, { color: t.text }]} value={value || ''} onChangeText={onChange} placeholder="YYYY-MM-DD" placeholderTextColor={t.muted} accessibilityLabel={label} />;
   }
   const open = () => DateTimePickerAndroid.open({
     value: Calc.toDate(value) || new Date(),
@@ -130,7 +130,7 @@ function Field({ f, value, onChange, onOpenSelect, locked }) {
     control = <Text style={{ color: t.muted, fontSize: 16, textAlign: 'right', flex: 1 }}>{locked}</Text>;
   } else if (f.type === 'select') {
     control = (
-      <Pressable onPress={() => onOpenSelect(f)} style={styles.selectValue} accessibilityRole="button" accessibilityLabel={f.label}>
+      <Pressable onPress={() => onOpenSelect(f)} style={formStyles.selectValue} accessibilityRole="button" accessibilityLabel={f.label}>
         <Text style={{ color: value ? t.text : t.muted, fontSize: 16, textAlign: 'right', flexShrink: 1 }} numberOfLines={1}>{value || 'Select'}</Text>
         <Text style={{ color: t.muted, opacity: 0.6, fontSize: 20, marginLeft: 6 }}>›</Text>
       </Pressable>
@@ -142,7 +142,7 @@ function Field({ f, value, onChange, onOpenSelect, locked }) {
   } else {
     control = (
       <TextInput
-        style={[styles.valueInput, { color: t.text }]}
+        style={[formStyles.valueInput, { color: t.text }]}
         value={value || ''}
         onChangeText={onChange}
         keyboardType={f.type === 'number' ? 'decimal-pad' : 'default'}
@@ -154,14 +154,14 @@ function Field({ f, value, onChange, onOpenSelect, locked }) {
     );
   }
   return (
-    <View style={styles.fieldRow}>
-      <View style={styles.fieldLine}>
-        <Text style={[styles.fieldLabel, { color: t.text }]}>{label}{f.required && locked === undefined ? <Text style={{ color: t.neg }}> *</Text> : null}</Text>
+    <View style={formStyles.fieldRow}>
+      <View style={formStyles.fieldLine}>
+        <Text style={[formStyles.fieldLabel, { color: t.text }]}>{label}{f.required && locked === undefined ? <Text style={{ color: t.neg }}> *</Text> : null}</Text>
         {control}
       </View>
       {f.type === 'textarea' ? (
         <TextInput
-          style={[styles.notes, { color: t.text }]}
+          style={[formStyles.notes, { color: t.text }]}
           value={value || ''}
           onChangeText={onChange}
           multiline
@@ -170,8 +170,8 @@ function Field({ f, value, onChange, onOpenSelect, locked }) {
           accessibilityLabel={f.label}
         />
       ) : null}
-      {locked !== undefined ? <Text style={styles.hint}>Worked out from the purchase history</Text>
-        : f.hint ? <Text style={[styles.hint, { color: t.muted }]}>{f.hint}</Text> : null}
+      {locked !== undefined ? <Text style={formStyles.hint}>Worked out from the purchase history</Text>
+        : f.hint ? <Text style={[formStyles.hint, { color: t.muted }]}>{f.hint}</Text> : null}
     </View>
   );
 }
@@ -187,26 +187,26 @@ function LotsEditor({ f, lots, onChange }) {
       {lots.map((l, i) => (
         <View key={i} style={{ marginBottom: 10 }}>
           <Group>
-            <View style={styles.fieldRow}><View style={styles.fieldLine}>
-              <Text style={[styles.fieldLabel, { color: t.text }]}>Quantity</Text>
-              <TextInput style={[styles.valueInput, { color: t.text }]} value={l.qty} onChangeText={(v) => update(i, { qty: v })} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={t.muted} accessibilityLabel={`Purchase ${i + 1} quantity`} />
+            <View style={formStyles.fieldRow}><View style={formStyles.fieldLine}>
+              <Text style={[formStyles.fieldLabel, { color: t.text }]}>Quantity</Text>
+              <TextInput style={[formStyles.valueInput, { color: t.text }]} value={l.qty} onChangeText={(v) => update(i, { qty: v })} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={t.muted} accessibilityLabel={`Purchase ${i + 1} quantity`} />
             </View></View>
-            <View style={styles.fieldRow}><View style={styles.fieldLine}>
-              <Text style={[styles.fieldLabel, { color: t.text }]}>Price</Text>
-              <TextInput style={[styles.valueInput, { color: t.text }]} value={l.price} onChangeText={(v) => update(i, { price: v })} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={t.muted} accessibilityLabel={`Purchase ${i + 1} price`} />
+            <View style={formStyles.fieldRow}><View style={formStyles.fieldLine}>
+              <Text style={[formStyles.fieldLabel, { color: t.text }]}>Price</Text>
+              <TextInput style={[formStyles.valueInput, { color: t.text }]} value={l.price} onChangeText={(v) => update(i, { price: v })} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={t.muted} accessibilityLabel={`Purchase ${i + 1} price`} />
             </View></View>
-            <View style={styles.fieldRow}><View style={styles.fieldLine}>
-              <Text style={[styles.fieldLabel, { color: t.text }]}>Date</Text>
+            <View style={formStyles.fieldRow}><View style={formStyles.fieldLine}>
+              <Text style={[formStyles.fieldLabel, { color: t.text }]}>Date</Text>
               <DateValue value={l.date} onChange={(d) => update(i, { date: d })} label={`Purchase ${i + 1} date`} />
             </View></View>
-            <Pressable onPress={() => onChange(lots.filter((_, k) => k !== i))} accessibilityRole="button" accessibilityLabel={`Remove purchase ${i + 1}`} style={styles.fieldRow}>
+            <Pressable onPress={() => onChange(lots.filter((_, k) => k !== i))} accessibilityRole="button" accessibilityLabel={`Remove purchase ${i + 1}`} style={formStyles.fieldRow}>
               <Text style={{ color: t.neg, fontSize: 16, textAlign: 'center' }}>Remove purchase</Text>
             </Pressable>
           </Group>
         </View>
       ))}
       <Group>
-        <Pressable onPress={() => onChange([...lots, { qty: '', price: '', date: '' }])} accessibilityRole="button" accessibilityLabel="Add purchase" style={styles.fieldRow}>
+        <Pressable onPress={() => onChange([...lots, { qty: '', price: '', date: '' }])} accessibilityRole="button" accessibilityLabel="Add purchase" style={formStyles.fieldRow}>
           <Text style={{ color: t.accent, fontSize: 16, fontWeight: '600' }}>+ Add purchase</Text>
         </Pressable>
       </Group>
@@ -215,7 +215,7 @@ function LotsEditor({ f, lots, onChange }) {
           <Text style={{ fontWeight: '700' }}>{number(totals.qty)} shares</Text> · average {money(totals.avgPrice, true)} · cost {money(totals.qty * totals.avgPrice, true)}
         </Text>
       ) : null}
-      {f.hint ? <Text style={[styles.hint, { color: t.muted, marginLeft: 16 }]}>{f.hint}</Text> : null}
+      {f.hint ? <Text style={[formStyles.hint, { color: t.muted, marginLeft: 16 }]}>{f.hint}</Text> : null}
     </View>
   );
 }
@@ -236,7 +236,7 @@ function ImportBanner({ info }) {
       ? `⚠ ${failed.length} of ${info.checks.length} accuracy checks failed. Compare with your screenshot`
       : '⚠ Too few figures to cross-check. Compare with your screenshot';
   return (
-    <View style={[styles.banner, { backgroundColor: t.surface }]}>
+    <View style={[formStyles.banner, { backgroundColor: t.surface }]}>
       <Text style={{ color: t.text, fontSize: 16, fontWeight: '700' }}>
         {info.updating ? 'Updating from screenshot' : 'Read from screenshot'}{info.total > 1 ? `  (${info.index} of ${info.total})` : ''}
       </Text>
@@ -338,9 +338,9 @@ export default function HoldingForm({ target, onClose }) {
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.head, { paddingTop: insets.top + 8 }]}>
+        <View style={[formStyles.head, { paddingTop: insets.top + 8 }]}>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10}><Text style={{ color: t.accent, fontSize: 17 }}>Cancel</Text></Pressable>
-          <Text style={[styles.title, { color: t.text }]} numberOfLines={1}>{target.id ? 'Edit' : 'Add'} {cat.singular}</Text>
+          <Text style={[formStyles.title, { color: t.text }]} numberOfLines={1}>{target.id ? 'Edit' : 'Add'} {cat.singular}</Text>
           <Pressable onPress={save} accessibilityRole="button" accessibilityLabel="Save" hitSlop={10}><Text style={{ color: t.accent, fontSize: 17, fontWeight: '700' }}>Save</Text></Pressable>
         </View>
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 28 }} keyboardShouldPersistTaps="handled">
@@ -354,12 +354,12 @@ export default function HoldingForm({ target, onClose }) {
           ) : null}
           {target.id ? (
             <View style={{ marginTop: 24 }}>
-              <Group><Pressable onPress={remove} accessibilityRole="button" accessibilityLabel="Delete" style={styles.fieldRow}><Text style={{ color: t.neg, fontSize: 16, textAlign: 'center' }}>Delete holding</Text></Pressable></Group>
+              <Group><Pressable onPress={remove} accessibilityRole="button" accessibilityLabel="Delete" style={formStyles.fieldRow}><Text style={{ color: t.neg, fontSize: 16, textAlign: 'center' }}>Delete holding</Text></Pressable></Group>
             </View>
           ) : null}
         </ScrollView>
         {preview ? (
-          <View style={[styles.preview, { backgroundColor: t.bar, borderColor: t.line, paddingBottom: insets.bottom + 10 }]}>
+          <View style={[formStyles.preview, { backgroundColor: t.bar, borderColor: t.line, paddingBottom: insets.bottom + 10 }]}>
             <Text style={{ color: t.text, fontSize: 13 }}>
               Invested <Text style={{ fontWeight: '700' }}>{money(preview.invested, precise)}</Text>  ·  Current <Text style={{ fontWeight: '700' }}>{money(preview.current, precise)}</Text>
               {'  ·  '}<Text style={{ color: toneColor(t, preview.gain), fontWeight: '700' }}>{signed(preview.gain, false, precise)}</Text>
@@ -382,7 +382,7 @@ export default function HoldingForm({ target, onClose }) {
   );
 }
 
-const styles = StyleSheet.create({
+export const formStyles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 10 },
   title: { fontSize: 17, fontWeight: '700', flex: 1, textAlign: 'center', marginHorizontal: 12, textTransform: 'capitalize' },
   fieldRow: { paddingHorizontal: 14, paddingVertical: 12, minHeight: 48, justifyContent: 'center' },

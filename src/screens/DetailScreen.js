@@ -51,7 +51,7 @@ function formatField(f, v) {
 }
 
 /** Everything about one holding on one page. */
-export default function DetailScreen({ cat, id, back, onBack, onEdit, onDuplicate, onClosed }) {
+export default function DetailScreen({ cat, id, back, onBack, onEdit, onDuplicate, onNewEntry, onClosed }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { state, patchItem, deleteItem } = useStore();
@@ -66,6 +66,7 @@ export default function DetailScreen({ cat, id, back, onBack, onEdit, onDuplicat
   const precise = cat.id === 'stocks' || cat.id === 'mf';
   const inline = cat.fields.find((f) => f.inline);
   const lots = Array.isArray(item.lots) ? item.lots : [];
+  const txs = (state.transactions || []).filter((x) => x.holdingId === id);
   const hasValue = (f) => item[f.key] !== undefined && item[f.key] !== null && String(item[f.key]).trim() !== '';
   const details = cat.fields.filter((f) => f.key !== cat.titleKey && f.type !== 'lots' && f.type !== 'textarea' && hasValue(f));
 
@@ -117,6 +118,20 @@ export default function DetailScreen({ cat, id, back, onBack, onEdit, onDuplicat
           </>
         ) : null}
 
+        {txs.length ? (
+          <>
+            <SectionLabel>Transactions</SectionLabel>
+            <Group>
+              {txs.map((x) => (
+                <ListRow key={x.id}
+                  title={`${x.type === 'sip' ? 'SIP' : x.type === 'sell' ? 'Sell' : 'Buy'}${x.units ? ` · ${number(x.units)} units` : ''}`}
+                  subtitle={[x.date ? fmtDate(x.date) : null, x.account || null].filter(Boolean).join(' · ')}
+                  value={`${x.type === 'sell' ? '+' : '−'}${money(x.amount, true)}`} />
+              ))}
+            </Group>
+          </>
+        ) : null}
+
         {item.notes ? (
           <>
             <SectionLabel>Notes</SectionLabel>
@@ -129,7 +144,7 @@ export default function DetailScreen({ cat, id, back, onBack, onEdit, onDuplicat
       </ScrollView>
 
       <Toolbar bottomInset={insets.bottom}>
-        <Button title="Duplicate" onPress={onDuplicate} style={{ flex: 1 }} />
+        {onNewEntry ? <Button title="New entry" onPress={onNewEntry} style={{ flex: 1 }} /> : <Button title="Duplicate" onPress={onDuplicate} style={{ flex: 1 }} />}
         {inline ? <Button title={`Update ${(inline.short || inline.label.replace(/ \(₹\)$/, '')).toLowerCase()}`} variant="primary" onPress={() => setUpdating(true)} style={{ flex: 1.3 }} /> : null}
       </Toolbar>
       {updating && inline ? (

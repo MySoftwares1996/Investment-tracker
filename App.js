@@ -12,6 +12,7 @@ import { checkAndDownload, describeRunning, restartApp, useUpdateState } from '.
 import Dashboard from './src/screens/Dashboard';
 import CategoryScreen from './src/screens/CategoryScreen';
 import HoldingForm from './src/components/HoldingForm';
+import EntryForm from './src/components/EntryForm';
 import DetailScreen from './src/screens/DetailScreen';
 import MoreScreen from './src/screens/MoreScreen';
 import BottomTabBar from './src/components/BottomTabBar';
@@ -64,6 +65,7 @@ function Main() {
   const [tab, setTab] = useState('home');
   const [stack, setStack] = useState([]);
   const [form, setForm] = useState(null);
+  const [entry, setEntry] = useState(null); // New entry sheet: { assetClass, holdingId }
   const [queue, setQueue] = useState([]); // screenshot imports waiting for review
   const [busy, setBusy] = useState(null);
   const [menu, setMenu] = useState(false);
@@ -71,6 +73,8 @@ function Main() {
   const insets = useSafeAreaInsets();
   const { isUpdatePending } = useUpdateState();
 
+  /** Stocks and funds are added with New entry; other types use their own form. */
+  const addTo = (catId) => (catId === 'stocks' || catId === 'mf' ? setEntry({ assetClass: catId }) : setForm({ catId }));
   const goTab = (id) => { setTab(id); setStack([]); };
   const push = (screen) => setStack((s) => [...s, screen]);
   const pop = () => setStack((s) => s.slice(0, -1));
@@ -220,6 +224,7 @@ function Main() {
         back={backLabel(stack.length - 1)}
         onBack={pop}
         onEdit={() => setForm({ catId: cat.id, id: top.id })}
+        onNewEntry={cat.id === 'stocks' || cat.id === 'mf' ? () => setEntry({ assetClass: cat.id, holdingId: top.id }) : undefined}
         onDuplicate={() => { if (item) { const { id, createdAt, updatedAt, ...rest } = item; setForm({ catId: cat.id, prefill: rest }); } }}
         onClosed={pop}
       />
@@ -228,7 +233,7 @@ function Main() {
     const cat = catById(top.catId);
     screen = (
       <CategoryScreen key={`s-${cat.id}`} cat={cat} back={backLabel(stack.length - 1)} onBack={pop}
-        onOpen={(id) => push({ type: 'detail', catId: cat.id, id })} onAdd={() => setForm({ catId: cat.id })} onImport={importScreenshots} />
+        onOpen={(id) => push({ type: 'detail', catId: cat.id, id })} onAdd={() => addTo(cat.id)} onImport={importScreenshots} />
     );
   } else if (tab === 'home') {
     screen = (
@@ -247,7 +252,7 @@ function Main() {
     const cat = catById(TAB_CAT[tab]);
     screen = (
       <CategoryScreen key={`t-${cat.id}`} cat={cat} onOpen={(id) => push({ type: 'detail', catId: cat.id, id })}
-        onAdd={() => setForm({ catId: cat.id })} onImport={importScreenshots} />
+        onAdd={() => addTo(cat.id)} onImport={importScreenshots} />
     );
   }
 
@@ -266,6 +271,7 @@ function Main() {
         {top && top.type === 'detail' ? null : <BottomTabBar tab={tab} onChange={goTab} />}
       </View>
       <HoldingForm target={form} onClose={closeForm} />
+      <EntryForm target={entry} onClose={() => setEntry(null)} onSaved={(tx) => { if (!entry || !entry.holdingId) showCat(tx.assetClass); }} onImport={importScreenshots} />
       <Modal visible={!!busy} transparent animationType="fade" onRequestClose={() => {}}>
         <View style={[styles.busy, { backgroundColor: theme.overlay }]}>
           <View style={[styles.busyBox, { backgroundColor: theme.surface }]}>
@@ -276,7 +282,7 @@ function Main() {
         </View>
       </Modal>
       <AddMenu visible={addMenu} currentCat={null} onClose={() => setAddMenu(false)}
-        onAdd={(catId) => { showCat(catId); setForm({ catId }); }} onImport={importScreenshots} />
+        onAdd={(catId) => { showCat(catId); setForm({ catId }); }} onEntry={() => setEntry({ assetClass: tab === 'funds' ? 'mf' : 'stocks' })} onImport={importScreenshots} />
       <Menu visible={menu} onClose={() => setMenu(false)} onAction={onAction} themePref={prefs.theme} updateHint={describeRunning()} />
     </ThemeContext.Provider>
   );

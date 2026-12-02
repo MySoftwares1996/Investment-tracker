@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CATEGORIES } from './categories';
+import { applyEntry, DEFAULT_ACCOUNTS } from './entry';
 import Calc from './calc';
 import { isoDate, today } from './format';
 
@@ -15,7 +16,7 @@ export function uid() {
 export function emptyState() {
   const holdings = {};
   CATEGORIES.forEach((c) => { holdings[c.id] = []; });
-  return { version: DATA_VERSION, settings: { goldRate: '', silverRate: '', platinumRate: '', ratesUpdated: null }, holdings };
+  return { version: DATA_VERSION, settings: { goldRate: '', silverRate: '', platinumRate: '', ratesUpdated: null, accounts: DEFAULT_ACCOUNTS.slice() }, holdings, transactions: [] };
 }
 
 /** Coerce anything (old saves, imported backups) into a valid state object. */
@@ -23,6 +24,8 @@ export function normalize(raw) {
   const base = emptyState();
   if (!raw || typeof raw !== 'object') return base;
   base.settings = { ...base.settings, ...(raw.settings || {}) };
+  if (!Array.isArray(base.settings.accounts) || !base.settings.accounts.length) base.settings.accounts = DEFAULT_ACCOUNTS.slice();
+  base.transactions = Array.isArray(raw.transactions) ? raw.transactions.filter((x) => x && typeof x === 'object') : [];
   CATEGORIES.forEach((c) => {
     const list = raw.holdings && raw.holdings[c.id];
     base.holdings[c.id] = Array.isArray(list)
@@ -168,9 +171,18 @@ export function StoreProvider({ children }) {
 
   const replaceAll = useCallback((next) => setState(normalize(next)), []);
 
+  // Record a buy / SIP / sell and apply it to the holding. Returns { error } or { transaction }.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const addEntry = useCallback((entry) => {
+    const r = applyEntry(stateRef.current, entry);
+    if (!r.error) setState(r.state);
+    return r;
+  }, []);
+
   const value = useMemo(() => ({
-    state, prefs, ready, saveError, setPrefs, saveItem, patchItem, deleteItem, setRate, replaceAll,
-  }), [state, prefs, ready, saveError, saveItem, patchItem, deleteItem, setRate, replaceAll]);
+    state, prefs, ready, saveError, setPrefs, saveItem, patchItem, deleteItem, setRate, replaceAll, addEntry,
+  }), [state, prefs, ready, saveError, saveItem, patchItem, deleteItem, setRate, replaceAll, addEntry]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
