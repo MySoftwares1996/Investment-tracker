@@ -4,6 +4,7 @@ import Calc from '../calc';
 import { toneColor, useTheme } from '../theme';
 import { rowsFor, useStore } from '../store';
 import { fmtDate, money, moneyShort, number, pct, signed } from '../format';
+import { refreshWithAlert } from '../components/refreshAlert';
 import { FloatingAdd, Group, LargeTitle, ListRow, Muted, NavBar, Pill, SectionLabel } from '../components/ui';
 
 /** One-line description of a holding, from the fields flagged for the list. */
@@ -127,7 +128,7 @@ function HoldingRow({ cat, row, precise, onPress }) {
 
 export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImport }) {
   const t = useTheme();
-  const { state } = useStore();
+  const { state, refresh } = useStore();
   const [query, setQuery] = useState('');
   const precise = cat.id === 'stocks' || cat.id === 'mf';
 
@@ -157,6 +158,12 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
               {cat.id === 'property' ? <Muted style={{ marginTop: 4 }}>Net equity {moneyShort(s.net)} after {moneyShort(s.liability)} of loans</Muted> : null}
             </View>
           </Group>
+        ) : null}
+
+        {['stocks', 'mf', 'metals'].includes(cat.id) && all.length ? (
+          <Pressable onPress={() => refreshWithAlert(refresh, [cat.id])} accessibilityRole="button" style={{ paddingTop: 12, alignItems: 'flex-start' }}>
+            <Text style={{ color: t.accent, fontWeight: '600', fontSize: 15 }}>↻ Get latest {cat.id === 'mf' ? 'NAV' : cat.id === 'stocks' ? 'prices' : 'rates'}</Text>
+          </Pressable>
         ) : null}
 
         {cat.id === 'metals' ? <><SectionLabel>Rates</SectionLabel><RatesPanel /></> : null}

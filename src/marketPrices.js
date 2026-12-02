@@ -1,0 +1,179 @@
+'use strict';
+/*
+ * Live prices with no key and no account: mutual-fund NAV (mfapi.in, AMFI data), stocks (Yahoo Finance chart feed)
+ * and gold / silver / platinum (gold-api.com, Yahoo futures fallback; rupee rate from Yahoo or Frankfurter).
+ * Pure logic: every function takes an optional `fetchFn` so tests never touch the network.
+ *
+ * The app sends only a fund name / scheme code, a ticker, or nothing at all (metals).
+ */
+
+const GRAMS_PER_OUNCE = 31.1035;
+const TIMEOUT_MS = 12000;
+const YAHOO = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
+const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36';
+
+const METALS = {
+  gold: { goldApi: 'XAU', yahoo: 'GC=F', range: [100, 100000] },
+  silver: { goldApi: 'XAG', yahoo: 'SI=F', range: [1, 5000] },
+  platinum: { goldApi: 'XPT', yahoo: 'PL=F', range: [100, 50000] },
+};
+/** Default India adjustment (import duty and margin) over the world price, per cent. */
+const DEFAULT_ADJUST = { gold: 6, silver: 6, platinum: 0 };
+
+const round2 = (n) => Math.round(n * 100) / 100;
+
+function makeGet(fetchFn) {
+  const f = fetchFn || (typeof fetch === 'function' ? fetch : null);
+  return async function getJson(url, headers) {
+    if (!f) throw new Error('No network available');
+    let t;
+    const timeout = new Promise((_, rej) => { t = setTimeout(() => rej(new Error('timed out')), TIMEOUT_MS); });
+    try {
+      const res = await Promise.race([f(url, { method: 'GET', headers: { Accept: 'application/json', ...(headers || {}) } }), timeout]);
+      if (res.ok === false) throw new Error(`answered ${res.status}`);
+      return JSON.parse(await res.text());
+    } finally { clearTimeout(t); }
+  };
+}
+
+function makeYahoo(getJson) {
+  return async (path) => {
+    let last;
+    for (const host of YAHOO) { try { return await getJson(host + path, { 'User-Agent': UA }); } catch (e) { last = e; } }
+    throw last || new Error('Yahoo did not answer');
+  };
+}
+
+/* ---------------------------------------------------------------- funds -- */
+
+const navDate = (s) => { const m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(String(s || '')); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null; };
+
+const STOP = new Set(['fund', 'plan', 'option', 'scheme', 'the', 'of', 'and', 'a', 'mutual', 'fof', 'india']);
+const words = (s) => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
+const keyWords = (s) => words(s).filter((w) => !STOP.has(w));
+
+/**
+ * How well a scheme name matches the name the user holds, 0..1.
+ * Every distinctive word of the held name must be present ("Mid Cap" is not "Large Cap");
+ * Direct beats Regular and Growth beats IDCW / dividend unless the held name says otherwise.
+ */
+function fundScore(held, candidate) {
+  const q = keyWords(held); const c = new Set(keyWords(candidate));
+  if (!q.length) return 0;
+  const cover = q.filter((w) => c.has(w)).length / q.length;
+  const qs = new Set(q);
+  const extra = [...c].filter((w) => !qs.has(w) && !['direct', 'growth', 'regular'].includes(w)).length;
+  let score = 0.8 * cover + 0.2 * (1 / (1 + extra * 0.5));
+  const bad = (w) => c.has(w) && !qs.has(w);
+  if (bad('idcw') || bad('dividend') || bad('payout') || bad('reinvestment') || bad('bonus')) score -= 0.25;
+  if (c.has('regular') && !qs.has('regular')) score -= 0.12;
+  if (c.has('direct') && !c.has('regular')) score += 0.04;
+  if (c.has('growth')) score += 0.04;
+  return Math.max(0, Math.min(1, score));
+}
+
+/** Pick the best scheme for a held name from a search list, or null when nothing is close enough. */
+function bestFund(held, list) {
+  let best = null;
+  (list || []).forEach((x) => {
+    const score = fundScore(held, x.schemeName);
+    const cover = keyWords(held).filter((w) => new Set(keyWords(x.schemeName)).has(w)).length / Math.max(1, keyWords(held).length);
+    if (cover >= 0.8 && score >= 0.6 && (!best || score > best.score)) best = { schemeCode: String(x.schemeCode), schemeName: x.schemeName, score };
+  });
+  return best;
+}
+
+async function findFund(name, fetchFn) {
+  const getJson = makeGet(fetchFn);
+  const ws = words(name).filter((w) => !['direct', 'growth', 'plan'].includes(w));
+  for (const n of [4, 3, 2]) {
+    if (ws.length < Math.min(n, 2)) continue;
+    const q = ws.slice(0, n).join(' ');
+    let list;
+    try { list = await getJson(`https://api.mfapi.in/mf/search?q=${encodeURIComponent(q)}`); } catch (e) { continue; }
+    const hit = bestFund(name, Array.isArray(list) ? list : []);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Latest NAV for a scheme code: { code, name, nav, date, prevNav, changePct }. */
+async function fundNav(code, fetchFn) {
+  const body = await makeGet(fetchFn)(`https://api.mfapi.in/mf/${encodeURIComponent(code)}`);
+  const rows = (Array.isArray(body && body.data) ? body.data : []).filter((r) => Number(r && r.nav) > 0);
+  if (!rows.length) throw new Error(`no NAV for ${code}`);
+  const nav = Number(rows[0].nav); const prev = rows[1] ? Number(rows[1].nav) : null;
+  return { code: String(code), name: (body.meta && body.meta.scheme_name) || null, nav, date: navDate(rows[0].date), prevNav: prev, changePct: prev ? round2(((nav - prev) / prev) * 100) : null };
+}
+
+/* --------------------------------------------------------------- stocks -- */
+
+function toSymbol(text) {
+  const s = String(text || '').trim().toUpperCase().replace(/\s+/g, '').replace(/^(NSE|BSE):/, '');
+  if (!s || /[^A-Z0-9.&-]/.test(s)) return null;
+  if (/\.(NS|BO)$/.test(s)) return s;
+  return /^\d{6}$/.test(s) ? `${s}.BO` : `${s}.NS`;
+}
+
+async function stockQuote(symbolOrTicker, fetchFn) {
+  const symbol = toSymbol(symbolOrTicker);
+  if (!symbol) throw new Error('no symbol');
+  const body = await makeYahoo(makeGet(fetchFn))(`/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=1d`);
+  const meta = body && body.chart && body.chart.result && body.chart.result[0] && body.chart.result[0].meta;
+  const price = Number(meta && meta.regularMarketPrice);
+  if (!(price > 0)) throw new Error(`no price for ${symbol}`);
+  const prev = Number(meta.chartPreviousClose ?? meta.previousClose);
+  const at = Number(meta.regularMarketTime);
+  return { symbol, price, time: at > 0 ? new Date(at * 1000).toISOString() : null, changePct: prev > 0 ? round2(((price - prev) / prev) * 100) : null };
+}
+
+async function findStock(name, fetchFn) {
+  const body = await makeYahoo(makeGet(fetchFn))(`/v1/finance/search?q=${encodeURIComponent(name)}&quotesCount=10&newsCount=0&region=IN&lang=en-IN`);
+  const q = ((body && body.quotes) || []).filter((x) => /\.(NS|BO)$/i.test(x.symbol || '') && ['EQUITY', 'ETF'].includes(String(x.quoteType || '').toUpperCase()));
+  const best = q.find((x) => /\.NS$/i.test(x.symbol)) || q[0];
+  return best ? { symbol: best.symbol, name: best.longname || best.shortname || best.symbol } : null;
+}
+
+/* --------------------------------------------------------------- metals -- */
+
+async function metalUsd(metal, getJson, yahoo) {
+  const m = METALS[metal];
+  const ok = (n) => Number.isFinite(n) && n >= m.range[0] && n <= m.range[1];
+  try {
+    const b = await getJson(`https://api.gold-api.com/price/${m.goldApi}`);
+    if (ok(Number(b && b.price))) return { usd: Number(b.price), source: 'gold-api.com' };
+  } catch (e) { /* next source */ }
+  const body = await yahoo(`/v8/finance/chart/${encodeURIComponent(m.yahoo)}?range=1d&interval=1d`);
+  const price = Number(body && body.chart && body.chart.result && body.chart.result[0] && body.chart.result[0].meta.regularMarketPrice);
+  if (!ok(price)) throw new Error(`no ${metal} price`);
+  return { usd: price, source: 'Yahoo Finance (futures)' };
+}
+
+async function usdInr(getJson, yahoo) {
+  try {
+    const body = await yahoo('/v8/finance/chart/INR%3DX?range=1d&interval=1d');
+    const p = Number(body && body.chart && body.chart.result && body.chart.result[0] && body.chart.result[0].meta.regularMarketPrice);
+    if (p > 20 && p < 400) return p;
+  } catch (e) { /* next source */ }
+  const b = await getJson('https://api.frankfurter.app/latest?from=USD&to=INR');
+  const r = Number(b && b.rates && b.rates.INR);
+  if (!(r > 20 && r < 400)) throw new Error('no USD-INR rate');
+  return r;
+}
+
+/** Rupees per gram of PURE metal, with the India adjustment: { gold, silver, platinum, usdInr } (a metal may be { error }). */
+async function metalRates({ adjustPct = DEFAULT_ADJUST, fetchFn } = {}) {
+  const getJson = makeGet(fetchFn); const yahoo = makeYahoo(getJson);
+  const fx = await usdInr(getJson, yahoo);
+  const out = { usdInr: fx };
+  await Promise.all(Object.keys(METALS).map(async (metal) => {
+    try {
+      const u = await metalUsd(metal, getJson, yahoo);
+      const adj = Number(adjustPct[metal]); const a = Number.isFinite(adj) ? adj : DEFAULT_ADJUST[metal];
+      out[metal] = { perGram: round2(((u.usd * fx) / GRAMS_PER_OUNCE) * (1 + a / 100)), source: u.source, adjustPct: a };
+    } catch (e) { out[metal] = { error: e.message }; }
+  }));
+  return out;
+}
+
+module.exports = { METALS, DEFAULT_ADJUST, fundScore, bestFund, findFund, fundNav, toSymbol, stockQuote, findStock, metalRates };

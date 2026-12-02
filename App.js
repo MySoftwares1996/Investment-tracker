@@ -11,6 +11,7 @@ import { buildTarget } from './src/importer/targets';
 import { checkAndDownload, describeRunning, restartApp, useUpdateState } from './src/updates';
 import Dashboard from './src/screens/Dashboard';
 import CategoryScreen from './src/screens/CategoryScreen';
+import { refreshWithAlert } from './src/components/refreshAlert';
 import HoldingForm from './src/components/HoldingForm';
 import EntryForm from './src/components/EntryForm';
 import DetailScreen from './src/screens/DetailScreen';
@@ -23,7 +24,7 @@ const TAB_CAT = { stocks: 'stocks', funds: 'mf', gold: 'metals' };
 const CAT_TAB = { stocks: 'stocks', mf: 'funds', metals: 'gold' };
 
 function Main() {
-  const { state, prefs, ready, saveError, setPrefs, replaceAll } = useStore();
+  const { state, prefs, ready, saveError, setPrefs, replaceAll, refresh } = useStore();
   const system = useColorScheme();
   const theme = palettes[prefs.theme || (system === 'dark' ? 'dark' : 'light')];
   // Navigation: one of five tabs, plus screens pushed on top (a list, then one holding).
@@ -136,6 +137,7 @@ function Main() {
         case 'csvAll': await exportCSV(state, null); break;
         case 'theme': setPrefs((p) => ({ ...p, theme: p.theme === null || p.theme === undefined ? 'light' : p.theme === 'light' ? 'dark' : null })); break;
         case 'sample': loadSample(); break;
+        case 'prices': await refreshWithAlert(refresh, undefined, setBusy); break;
         case 'update': {
           setBusy('Checking for updates…');
           const r = await checkAndDownload();

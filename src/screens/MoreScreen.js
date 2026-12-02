@@ -30,6 +30,11 @@ export default function MoreScreen({ onOpenCat, onAction, themeLabel, updateHint
           })}
         </Group>
 
+        <SectionLabel>Prices</SectionLabel>
+        <Group>
+          <ListRow title="Refresh all prices" subtitle="Fund NAV, stock prices, gold, silver and platinum rates" chevron onPress={() => onAction('prices')} />
+        </Group>
+
         <SectionLabel>Your data</SectionLabel>
         <Group>
           <ListRow title="Back up data" subtitle="Save a file to Drive, email or WhatsApp" chevron onPress={() => onAction('backup')} />

@@ -1,0 +1,101 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const M = require('../src/marketPrices.js');
+const { refreshPrices, applyRefresh } = require('../src/refresh.js');
+
+const reply = (body, ok = true) => ({ ok, status: ok ? 200 : 500, text: async () => JSON.stringify(body) });
+const yq = (price, extra = {}) => ({ chart: { result: [{ meta: { regularMarketPrice: price, regularMarketTime: 1764576000, chartPreviousClose: price / 1.01, ...extra } }] } });
+
+function fakeNet(routes) {
+  const seen = [];
+  const fn = async (url) => {
+    seen.push(url);
+    for (const [re, out] of routes) if (re.test(url)) return typeof out === 'function' ? out(url) : reply(out);
+    return reply({}, false);
+  };
+  fn.seen = seen;
+  return fn;
+}
+
+test('fund names: Direct Growth beats Regular / IDCW, Mid Cap is not Large Cap', () => {
+  const list = [
+    { schemeCode: 1, schemeName: 'Axis Large Cap Fund - Regular Plan - Growth' },
+    { schemeCode: 2, schemeName: 'Axis Large Cap Fund - Direct Plan - IDCW' },
+    { schemeCode: 3, schemeName: 'Axis Large Cap Fund - Direct Plan - Growth' },
+    { schemeCode: 4, schemeName: 'Axis Mid Cap Fund - Direct Plan - Growth' },
+  ];
+  assert.equal(M.bestFund('Axis Large Cap Fund - Direct Growth', list).schemeCode, '3');
+  assert.equal(M.bestFund('Axis Mid Cap Fund Direct Growth', list).schemeCode, '4');
+  assert.equal(M.bestFund('Parag Parikh Flexi Cap', list), null);
+});
+
+test('symbols', () => {
+  assert.equal(M.toSymbol('infy'), 'INFY.NS');
+  assert.equal(M.toSymbol('500325'), '500325.BO');
+  assert.equal(M.toSymbol('NSE:ITC'), 'ITC.NS');
+  assert.equal(M.toSymbol('Eternal (Zomato)'), null);
+});
+
+test('fund NAV: newest first, dd-mm-yyyy dates, change vs previous day', async () => {
+  const net = fakeNet([[/mf\/120503$/, { meta: { scheme_name: 'X' }, data: [{ date: '01-12-2026', nav: '102.50' }, { date: '30-11-2026', nav: '100.00' }] }]]);
+  const n = await M.fundNav('120503', net);
+  assert.deepEqual([n.nav, n.date, n.prevNav, n.changePct], [102.5, '2026-12-01', 100, 2.5]);
+});
+
+test('metals: rupees per gram of pure metal with the India adjustment; fallback when a source fails', async () => {
+  const net = fakeNet([
+    [/INR%3DX/, yq(90)],
+    [/gold-api.com\/price\/XAU/, { price: 3110.35 }],
+    [/gold-api.com\/price\/XAG/, reply({}, false)],
+    [/SI%3DF/, yq(31.1035)],
+    [/gold-api.com\/price\/XPT/, { price: 1000 }],
+  ]);
+  const r = await M.metalRates({ fetchFn: net });
+  assert.equal(r.gold.perGram, 9540);          // 3110.35 * 90 / 31.1035 * 1.06
+  assert.equal(r.silver.perGram, 95.4);
+  assert.equal(r.platinum.perGram, 2893.57);   // no adjustment
+  assert.match(r.silver.source, /Yahoo/);
+});
+
+test('refresh: updates stocks, funds and rates, remembers symbols and scheme codes, reports failures', async () => {
+  const net = fakeNet([
+    [/finance\/search/, { quotes: [{ symbol: 'ETERNAL.NS', quoteType: 'EQUITY' }] }],
+    [/chart\/ITC\.NS/, yq(420)],
+    [/chart\/ETERNAL\.NS/, yq(300)],
+    [/chart\/INR%3DX/, yq(90)],
+    [/mf\/search/, [{ schemeCode: 77, schemeName: 'Flexi Cap Fund - Direct Plan - Growth' }]],
+    [/mf\/77$/, { meta: {}, data: [{ date: '01-12-2026', nav: '55.5' }] }],
+    [/gold-api.com\/price\/XAU/, { price: 3000 }], [/gold-api.com\/price\/XAG/, { price: 30 }], [/gold-api.com\/price\/XPT/, { price: 1000 }],
+  ]);
+  const state = {
+    settings: {},
+    holdings: {
+      stocks: [{ id: 'a', name: 'ITC', currentPrice: 1 }, { id: 'b', name: 'Eternal (Zomato)', currentPrice: 1 }, { id: 'c', name: 'ZZZ', symbol: 'ZZZ.NS' }],
+      mf: [{ id: 'f', scheme: 'Flexi Cap Fund - Direct Growth', nav: 1 }],
+      metals: [{ id: 'm', metal: 'Gold' }], property: [], epf: [], others: [],
+    },
+    transactions: [],
+  };
+  const res = await refreshPrices(state, { fetchFn: net, today: '2026-12-02' });
+  assert.equal(res.failed.length, 1);
+  assert.equal(res.failed[0].name, 'ZZZ');
+  const next = applyRefresh(state, res);
+  assert.equal(next.holdings.stocks[0].currentPrice, 420);
+  assert.equal(next.holdings.stocks[1].symbol, 'ETERNAL.NS');
+  assert.equal(next.holdings.stocks[1].currentPrice, 300);
+  assert.equal(next.holdings.stocks[2].currentPrice, undefined);       // failed: untouched
+  assert.equal(next.holdings.mf[0].nav, 55.5);
+  assert.equal(next.holdings.mf[0].schemeCode, '77');
+  assert.equal(next.settings.goldRate > 0 && next.settings.silverRate > 0, true);
+  // second time the stored code is used: no search
+  net.seen.length = 0;
+  await refreshPrices(next, { fetchFn: net, which: ['mf'] });
+  assert.equal(net.seen.some((u) => /search/.test(u)), false);
+});
+
+test('no network: reports failures instead of throwing', async () => {
+  const state = { settings: {}, holdings: { stocks: [{ id: 'a', name: 'ITC' }], mf: [], metals: [] } };
+  const res = await refreshPrices(state, { fetchFn: async () => { throw new Error('offline'); } });
+  assert.equal(res.updated, 0);
+  assert.equal(res.failed.length, 1);
+});

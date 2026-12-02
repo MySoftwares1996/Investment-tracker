@@ -1,0 +1,18 @@
+import { Alert } from 'react-native';
+
+/** Run a price refresh and tell the user what happened in plain words. */
+export async function refreshWithAlert(refresh, which, setBusy) {
+  if (setBusy) setBusy('Getting latest prices…');
+  try {
+    const r = await refresh(which);
+    if (setBusy) setBusy(null);
+    const lines = [];
+    if (r.updated) lines.push(`Updated ${r.updated} price${r.updated === 1 ? '' : 's'}.`);
+    if (r.failed.length) lines.push(`Could not update: ${r.failed.slice(0, 6).map((f) => `${f.name} (${f.why})`).join(', ')}${r.failed.length > 6 ? ` and ${r.failed.length - 6} more` : ''}. Their last price is kept.`);
+    if (!lines.length) lines.push('Nothing to update yet. Add a holding first.');
+    Alert.alert(r.updated ? 'Prices updated' : 'Prices not updated', lines.join('\n\n'));
+  } catch (e) {
+    if (setBusy) setBusy(null);
+    Alert.alert('Could not get prices', 'Check the internet connection and try again.');
+  }
+}

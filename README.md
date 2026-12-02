@@ -111,12 +111,26 @@ Push a fix; it reaches the app the same way. To go back to the version built int
 ### Privacy
 
 When updates are turned on, the app contacts Expo's update server at launch. It sends only the app's runtime version, platform and
-channel name, never your holdings. With updates off (no `EAS_PROJECT_ID`) the app makes no network requests at all.
+channel name, never your holdings.
+
+Live prices are fetched only when you tap **Refresh all prices** (More) or **Get latest prices / NAV / rates** on a list. No key or
+account is used. The app sends only a fund name or scheme code (api.mfapi.in), a stock ticker (Yahoo Finance), or nothing at all for
+gold, silver and platinum (gold-api.com, with Yahoo / Frankfurter as fallbacks). Quantities, amounts and dates never leave the phone.
+With updates off and no refresh tapped, the app makes no network requests.
+
+## Live prices
+
+- **Funds**: the scheme is found once from its name (Direct and Growth preferred; "Mid Cap" is never matched to "Large Cap"), the
+  scheme code is remembered, and the NAV is the latest published by AMFI (updated once per working day, evening).
+- **Stocks**: NSE ticker + `.NS` (or a six-digit BSE code + `.BO`); names without a ticker are searched once and the symbol remembered.
+  Prices are delayed a few minutes. This is an unofficial public feed that can change or rate-limit; the last price is kept on failure.
+- **Gold, silver, platinum**: world USD/oz × USD-INR ÷ 31.1035 = ₹ per gram of pure metal, then the India adjustment (+6 % gold and
+  silver, 0 % platinum). Edit a rate by hand if your jeweller's differs.
 
 ## Your data
 
 Data is stored on the device with AsyncStorage. Uninstalling the app or clearing its storage deletes it,
-so **use ⋯ → Back up data regularly**. Prices, NAVs and gold rates are entered by you. The only network use is the optional update check described above.
+so **use ⋯ → Back up data regularly**. Prices, NAVs and gold rates can be typed by you or fetched with the refresh buttons; the only other network use is the optional update check described above.
 
 ## Signing with your own key (recommended)
 

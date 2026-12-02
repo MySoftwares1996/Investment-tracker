@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CATEGORIES } from './categories';
 import { applyEntry, DEFAULT_ACCOUNTS } from './entry';
+import { applyRefresh, LINK_KEYS, refreshPrices } from './refresh';
 import Calc from './calc';
 import { isoDate, today } from './format';
 
@@ -142,7 +143,9 @@ export function StoreProvider({ children }) {
       if (id) {
         const idx = list.findIndex((x) => x.id === id);
         if (idx < 0) return s;
-        list[idx] = { id, createdAt: list[idx].createdAt, ...data, updatedAt: now };
+        const kept = {};
+        LINK_KEYS.forEach((k) => { if (list[idx][k] !== undefined) kept[k] = list[idx][k]; });   // symbol / scheme code survive an edit
+        list[idx] = { id, createdAt: list[idx].createdAt, ...kept, ...data, updatedAt: now };
       } else {
         list.push({ id: uid(), createdAt: now, ...data });
       }
@@ -181,9 +184,16 @@ export function StoreProvider({ children }) {
     return r;
   }, []);
 
+  // Fetch live prices for stocks / funds / metals and apply them. Resolves to { updated, failed }.
+  const refresh = useCallback(async (which) => {
+    const res = await refreshPrices(stateRef.current, { which });
+    if (res.patches.length || res.settings) setState((s) => applyRefresh(s, res));
+    return { updated: res.updated, failed: res.failed };
+  }, []);
+
   const value = useMemo(() => ({
-    state, prefs, ready, saveError, setPrefs, saveItem, patchItem, deleteItem, setRate, replaceAll, addEntry,
-  }), [state, prefs, ready, saveError, saveItem, patchItem, deleteItem, setRate, replaceAll, addEntry]);
+    state, prefs, ready, saveError, setPrefs, saveItem, patchItem, deleteItem, setRate, replaceAll, addEntry, refresh,
+  }), [state, prefs, ready, saveError, saveItem, patchItem, deleteItem, setRate, replaceAll, addEntry, refresh]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

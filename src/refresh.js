@@ -1,0 +1,81 @@
+'use strict';
+/*
+ * Refresh prices for the whole portfolio. Pure and testable: `fetchFn` is injectable.
+ * Returns what to change; the store applies it. One failure never stops the others.
+ *
+ *   stocks  -> currentPrice, plus `symbol` and `priceDate` remembered on the holding
+ *   funds   -> nav, plus `schemeCode`, `schemeName` and `navDate` remembered on the holding
+ *   metals  -> settings goldRate / silverRate / platinumRate (rupees per gram of pure metal)
+ */
+const M = require('./marketPrices');
+
+const LINK_KEYS = ['symbol', 'schemeCode', 'schemeName', 'priceDate', 'navDate'];
+
+async function inBatches(list, size, fn) {
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(...(await Promise.all(list.slice(i, i + size).map(fn))));
+  return out;
+}
+
+/** which: any of 'stocks', 'mf', 'metals'. Resolves to { patches, settings, updated, failed, skipped }. */
+async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchFn, today = new Date().toISOString().slice(0, 10) } = {}) {
+  const patches = []; const failed = []; let updated = 0; let settings = null;
+
+  if (which.includes('stocks')) {
+    await inBatches(state.holdings.stocks || [], 4, async (it) => {
+      try {
+        let symbol = it.symbol || M.toSymbol(it.name);
+        let q;
+        try { q = await M.stockQuote(symbol, fetchFn); } catch (e) {
+          if (it.symbol) throw e;
+          const found = await M.findStock(it.name, fetchFn);       // "Eternal (Zomato)" style names
+          if (!found) throw new Error('symbol not found');
+          q = await M.stockQuote(found.symbol, fetchFn);
+        }
+        patches.push({ catId: 'stocks', id: it.id, patch: { currentPrice: q.price, symbol: q.symbol, priceDate: (q.time || today).slice(0, 10) } });
+        updated += 1;
+      } catch (e) { failed.push({ name: it.name, why: e.message }); }
+    });
+  }
+
+  if (which.includes('mf')) {
+    await inBatches(state.holdings.mf || [], 4, async (it) => {
+      try {
+        let code = it.schemeCode; let name = it.schemeName;
+        if (!code) {
+          const hit = await M.findFund(it.scheme, fetchFn);
+          if (!hit) throw new Error('fund not found by name');
+          code = hit.schemeCode; name = hit.schemeName;
+        }
+        const n = await M.fundNav(code, fetchFn);
+        patches.push({ catId: 'mf', id: it.id, patch: { nav: n.nav, schemeCode: code, schemeName: name || n.name || undefined, navDate: n.date || today } });
+        updated += 1;
+      } catch (e) { failed.push({ name: it.scheme, why: e.message }); }
+    });
+  }
+
+  if (which.includes('metals') && (state.holdings.metals || []).length) {
+    try {
+      const r = await M.metalRates({ fetchFn });
+      const s = {};
+      [['gold', 'goldRate'], ['silver', 'silverRate'], ['platinum', 'platinumRate']].forEach(([m, key]) => {
+        if (r[m] && r[m].perGram > 0) { s[key] = r[m].perGram; updated += 1; } else failed.push({ name: m[0].toUpperCase() + m.slice(1), why: (r[m] && r[m].error) || 'no rate' });
+      });
+      if (Object.keys(s).length) settings = s;
+    } catch (e) { failed.push({ name: 'Gold / silver rates', why: e.message }); }
+  }
+
+  return { patches, settings, updated, failed };
+}
+
+/** Apply a refresh result to a state (pure). */
+function applyRefresh(state, res, now = new Date().toISOString()) {
+  const holdings = { ...state.holdings };
+  res.patches.forEach(({ catId, id, patch }) => {
+    holdings[catId] = holdings[catId].map((x) => (x.id === id ? { ...x, ...patch, updatedAt: now } : x));
+  });
+  const settings = res.settings ? { ...state.settings, ...res.settings, ratesUpdated: now.slice(0, 10) } : state.settings;
+  return { ...state, holdings, settings };
+}
+
+module.exports = { refreshPrices, applyRefresh, LINK_KEYS };
