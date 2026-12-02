@@ -214,6 +214,7 @@ function LotsEditor({ f, lots, onChange }) {
 /** Shown when the form was prefilled from a screenshot: what was checked and what to verify. */
 function ImportBanner({ info }) {
   const t = useTheme();
+  const [showRaw, setShowRaw] = useState(false);
   const failed = info.checks.filter((c) => !c.ok);
   const passed = info.checks.filter((c) => c.ok);
   const verified = info.confidence === 'verified';
@@ -234,6 +235,16 @@ function ImportBanner({ info }) {
       {failed.map((c) => <Text key={c.id} style={{ color: t.warn, fontSize: 13, marginTop: 4 }}>⚠ {c.text}</Text>)}
       {notes.map((w, i) => <Text key={i} style={{ color: t.muted, fontSize: 13, marginTop: 4 }}>• {w}</Text>)}
       {passed.map((c) => <Text key={c.id} style={{ color: t.muted, fontSize: 12, marginTop: 3 }}>✓ {c.text}</Text>)}
+      {info.rows && info.rows.length ? (
+        <Pressable onPress={() => setShowRaw((v) => !v)} accessibilityRole="button" style={{ marginTop: 8 }}>
+          <Text style={{ color: t.accent, fontSize: 12, fontWeight: '700' }}>{showRaw ? 'Hide' : 'Show'} text the phone read ▾</Text>
+        </Pressable>
+      ) : null}
+      {showRaw ? (
+        <View style={{ backgroundColor: t.surface2, borderRadius: 8, padding: 8, marginTop: 6 }}>
+          {info.rows.map((r, i) => <Text key={i} selectable style={{ color: t.text, fontSize: 11, fontFamily: Platform.OS === 'android' ? 'monospace' : 'Menlo' }}>{r}</Text>)}
+        </View>
+      ) : null}
       <Text style={{ color: t.muted, fontSize: 12, marginTop: 8 }}>
         Review the values below, then tap Save.{info.total > 1 ? ' Cancel skips to the next screenshot.' : ''}
       </Text>

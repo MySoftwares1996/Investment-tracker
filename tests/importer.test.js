@@ -185,3 +185,73 @@ test('number parsing tolerates OCR punctuation', () => {
   assert.deepEqual(signedNumbers('+₹1,541.73 (32.06%)'), [1541.73, 32.06]);
   assert.deepEqual(signedNumbers('−₹5.50 (−2.10%)'), [-5.5, -2.1]);
 });
+
+// ---- the phone's OCR sometimes reads the ₹ sign as a digit glued to the amount
+
+/** Prefix a misread currency digit onto selected money lines of the real OCR fixture. */
+function withRupeeMisread(digit, only) {
+  const money = /^\(?[+-]?\d[\d,]*\.\d{2}\)?$|^\d{3}$/;
+  return real.map((l) => {
+    const t = l.text;
+    if (only && !only.test(t)) return l;
+    if (money.test(t) && !/%/.test(t)) return { ...l, text: t.replace(/^(\(?[+-]?)(\d)/, `$1${digit}$2`) };
+    if (/^373\.60 \+/.test(t)) return { ...l, text: digit + t };
+    return l;
+  });
+}
+
+function assertFullyRecovered(a) {
+  assert.equal(a.fields.mktPrice, 373.6);
+  assert.equal(a.fields.avgPrice, 282.91);
+  assert.equal(a.fields.qty, 17);
+  assert.equal(a.fields.current, 6351.2);
+  assert.equal(a.fields.invested, 4809.47);
+  assert.deepEqual(a.lots.map((l) => [l.qty, l.price, l.invested]), [[2, 237.25, 474.5], [5, 277, 1385], [10, 295, 2950]]);
+  assert.equal(a.confidence, 'verified');
+  assert.ok(a.checks.every((c) => c.ok));
+  assert.equal(toStockHolding(a).lots.length, 3);
+}
+
+test('₹ read as "7" on every amount is repaired and reported', () => {
+  const a = analyzeHoldingScreenshot(withRupeeMisread('7'));
+  assertFullyRecovered(a);
+  assert.ok(a.repairs.length >= 3);
+  assert.ok(a.warnings.some((w) => /Corrected \d+ amounts? where the ₹ sign was read as a digit/.test(w)));
+});
+
+test('₹ read as other digits ("2", "3") is repaired too', () => {
+  assertFullyRecovered(analyzeHoldingScreenshot(withRupeeMisread('2')));
+  assertFullyRecovered(analyzeHoldingScreenshot(withRupeeMisread('3')));
+});
+
+test('only the market price misread (the case seen on a real phone: 7373.6)', () => {
+  const a = analyzeHoldingScreenshot(real.map((l) => (l.text === '373.60' ? { ...l, text: '7373.60' } : l)));
+  assert.equal(a.fields.mktPrice, 373.6);
+  assert.equal(a.fields.current, 6351.2);
+  assert.equal(a.confidence, 'verified');
+});
+
+test('only the purchase amounts misread: purchase history still imported', () => {
+  const a = analyzeHoldingScreenshot(real.map((l) => (/^237\.25$|^\(474\.50\)$|^277$|^\(1,385\.00\)$/.test(l.text) ? { ...l, text: l.text.replace(/(\d)/, '7$1') } : l)));
+  assert.equal(a.lots.length, 3);
+  assert.equal(a.confidence, 'verified');
+  assert.deepEqual(a.lots.map((l) => l.price), [237.25, 277, 295]);
+});
+
+test('clean OCR is never "repaired"', () => {
+  const a = analyzeHoldingScreenshot(real);
+  assert.equal(a.repairs, undefined);
+  assert.deepEqual(a.warnings, []);
+});
+
+test('hopeless corruption is not turned into confident nonsense', () => {
+  // current value and market price both unreadable in unrelated ways
+  const a = analyzeHoldingScreenshot(real.map((l) => (l.text === '6,351.20' ? { ...l, text: '9,999.99' } : l.text === '373.60' ? { ...l, text: '412.50' } : l)));
+  assert.equal(a.confidence, 'review');
+  assert.ok(a.warnings.length > 0);
+});
+
+test('the analysis exposes the rows the phone read, for troubleshooting', () => {
+  const a = analyzeHoldingScreenshot(real);
+  assert.ok(a.rows.includes('Mkt price 373.60'));
+});

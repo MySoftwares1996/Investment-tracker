@@ -44,6 +44,7 @@ function buildStockTarget(state, analysis, position) {
       confidence: analysis.confidence,
       checks: analysis.checks,
       warnings,
+      rows: analysis.rows || [],
       updating: !!existing,
       index: position ? position.index : 1,
       total: position ? position.total : 1,

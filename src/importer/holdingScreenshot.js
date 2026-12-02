@@ -224,8 +224,8 @@ const close = (a, b, tol) => Math.abs(a - b) <= tol;
  *   warnings  – things the user should look at
  *   confidence– 'verified' | 'review' | 'low'
  */
-function analyzeHoldingScreenshot(input) {
-  const allRows = toRows(input);
+function analyzeOnce(lines) {
+  const allRows = toRows(lines);
   const hi = allRows.findIndex((r) => /^holding\s*details/i.test(r.text));
   const rows = hi >= 0 ? allRows.slice(hi + 1) : allRows;
 
@@ -348,7 +348,10 @@ function analyzeHoldingScreenshot(input) {
   const failed = checks.length - passed;
   const confidence = failed > 0 ? 'review' : passed >= 3 ? 'verified' : 'low';
 
+  const consistentLots = lots.filter((l) => l.price > 0 && l.invested !== null && close(l.qty * l.price, l.invested, 0.011 + l.qty * 0.0051)).length;
   return {
+    rows: allRows.map((r) => r.text),
+    consistentLots,
     ok: missing.length === 0 || (missing.length === 1 && missing[0] === 'market price' && !!f.name && qty !== null && avg !== null),
     missing,
     fields: { ...f, qty, avgPrice: avg, price: price === undefined ? null : price },
@@ -358,6 +361,94 @@ function analyzeHoldingScreenshot(input) {
     warnings,
     confidence,
   };
+}
+
+// ----------------------------------------------------------- ₹ repair -------
+
+const TOKEN_RE = /\d[\d,.]*\d|\d/g;
+
+/** Lines from any accepted input shape. */
+function toLines(input) {
+  if (typeof input === 'string') return input.split(/\r?\n/).map((text) => ({ text }));
+  return (input || []).map((l) => (typeof l === 'string' ? { text: l } : l)).filter((l) => l && l.text !== undefined);
+}
+
+/**
+ * Amounts that might carry a misread "₹" as their first digit. OCR often turns the rupee
+ * sign into a 7, 2 or 3 glued to the number ("₹373.60" read as "7373.60").
+ */
+function candidateTokens(lines) {
+  const out = [];
+  lines.forEach((l, line) => {
+    const text = String(l.text);
+    const d = extractDate(text);
+    const from = d ? text.indexOf(d.text) : -1;
+    for (const m of text.matchAll(TOKEN_RE)) {
+      const tok = m[0];
+      const pos = m.index;
+      if (d && pos >= from && pos < from + d.text.length) continue; // part of a date
+      if (text[pos + tok.length] === '%') continue; // a percentage
+      const digits = tok.replace(/\D/g, '').length;
+      if (!(/\.\d{2}$/.test(tok) || digits >= 3)) continue; // quantities, day numbers
+      out.push({ line, pos, tok });
+    }
+  });
+  return out;
+}
+
+/** Remove the first digit of each picked token. */
+function stripTokens(lines, picks) {
+  const byLine = new Map();
+  picks.forEach((p) => { if (!byLine.has(p.line)) byLine.set(p.line, []); byLine.get(p.line).push(p); });
+  return lines.map((l, i) => {
+    const ps = byLine.get(i);
+    if (!ps) return l;
+    let text = String(l.text);
+    ps.slice().sort((a, b) => b.pos - a.pos).forEach((p) => { text = text.slice(0, p.pos) + text.slice(p.pos + 1); });
+    return { ...l, text };
+  });
+}
+
+const allPass = (a) => a.checks.length >= 3 && a.checks.every((c) => c.ok);
+/** More passing checks is better; each repair costs a little so untouched values win ties. */
+const scoreOf = (a, repairs) => a.checks.filter((c) => c.ok).length * 10 + a.consistentLots - repairs * 0.01;
+
+/**
+ * Analyse OCR output (ML Kit style lines, or plain text). When the arithmetic checks do not
+ * hold, tries reading a leading digit as a misread ₹ sign and keeps a repair only when it
+ * makes more checks pass. Repairs are listed in `warnings` so the user can see them.
+ */
+function analyzeHoldingScreenshot(input) {
+  const lines = toLines(input);
+  let best = analyzeOnce(lines);
+  if (allPass(best)) return best;
+
+  const cands = candidateTokens(lines);
+  let picked = [];
+  let bestScore = scoreOf(best, 0);
+  for (let round = 0; round < 8 && !allPass(best); round++) {
+    let improved = null;
+    const free = cands.filter((c) => !picked.includes(c));
+    const attempt = (extra) => {
+      const picks = picked.concat(extra);
+      const r = analyzeOnce(stripTokens(lines, picks));
+      const sc = scoreOf(r, picks.length);
+      if (sc > bestScore + 1e-9 && (!improved || sc > improved.sc)) improved = { picks, r, sc };
+    };
+    free.forEach((c) => attempt([c]));
+    for (let i = 0; i < free.length; i++) for (let j = i + 1; j < free.length; j++) attempt([free[i], free[j]]);
+    if (!improved) break;
+    picked = improved.picks;
+    best = improved.r;
+    bestScore = improved.sc;
+  }
+
+  if (picked.length) {
+    const fixes = picked.map((p) => `${p.tok} → ${p.tok.slice(1)}`).join(', ');
+    best.warnings.push(`Corrected ${picked.length} amount${picked.length > 1 ? 's' : ''} where the ₹ sign was read as a digit (${fixes}).`);
+    best.repairs = picked.map((p) => ({ read: p.tok, used: p.tok.slice(1) }));
+  }
+  return best;
 }
 
 /** Stock holding (the shape the Stocks tab stores) from an analysis. */
