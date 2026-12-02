@@ -38,6 +38,15 @@
     "plugins": [
       "expo-sharing",
       "@react-native-community/datetimepicker",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": false,
+            "enableShrinkResourcesInReleaseBuilds": false
+          }
+        }
+      ],
       "./plugins/withReleaseSigning"
     ]
   }

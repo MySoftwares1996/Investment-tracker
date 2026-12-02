@@ -124,12 +124,16 @@ function Main() {
       const failed = results.filter((r) => !r.analysis || !r.analysis.ok);
       if (!good.length) {
         const first = failed[0];
-        const why = first && first.error ? first.error
-          : first && first.analysis ? `Could not find: ${first.analysis.missing.join(', ')}.` : '';
-        Alert.alert(
-          "Couldn't read the screenshot",
-          `${why}\n\nUse a screenshot of a stock's "Holding details" page with the name, prices, quantity and Breakdown list visible.`,
-        );
+        if (first && first.error) {
+          // The text reader itself failed: that is an app problem, not a bad screenshot.
+          Alert.alert('Text recognition failed', `${first.error}\n\nThis is a problem inside the app, not with your screenshot. You can still add the stock with + Add stock.`);
+        } else {
+          const missing = first && first.analysis ? first.analysis.missing.join(', ') : '';
+          Alert.alert(
+            "Couldn't read the screenshot",
+            `${missing ? `Could not find: ${missing}.\n\n` : ''}Use a screenshot of a stock's "Holding details" page with the name, prices, quantity and Breakdown list visible.`,
+          );
+        }
         return;
       }
       setTab('stocks');
