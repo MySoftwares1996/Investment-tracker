@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Modal, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, BackHandler, Modal, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Calc from './src/calc';
@@ -14,46 +14,7 @@ import { checkAndDownload, describeRunning, restartApp, useUpdateState } from '.
 import Dashboard from './src/screens/Dashboard';
 import CategoryScreen from './src/screens/CategoryScreen';
 import HoldingForm from './src/components/HoldingForm';
-import { Dot } from './src/components/ui';
-
-const TABS = [{ id: 'dashboard', label: 'Dashboard' }, ...CATEGORIES];
-
-function TabBar({ tab, onChange }) {
-  const t = useTheme();
-  const { state } = useStore();
-  const scroller = useRef(null);
-  const positions = useRef({});
-  useEffect(() => {
-    const x = positions.current[tab];
-    if (x !== undefined && scroller.current) scroller.current.scrollTo({ x: Math.max(x - 40, 0), animated: true });
-  }, [tab]);
-  return (
-    <View style={{ borderBottomWidth: 1, borderColor: t.line, backgroundColor: t.bg }}>
-      <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8 }}>
-        {TABS.map((x) => {
-          const active = x.id === tab;
-          const n = x.id === 'dashboard' ? null : state.holdings[x.id].length;
-          return (
-            <Pressable
-              key={x.id}
-              onLayout={(e) => { positions.current[x.id] = e.nativeEvent.layout.x; }}
-              onPress={() => onChange(x.id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              style={[styles.tab, { borderBottomColor: active ? t.accent : 'transparent' }]}
-            >
-              {x.colorKey ? <Dot color={t[x.colorKey]} size={8} /> : null}
-              <Text style={{ color: active ? t.text : t.muted, fontWeight: active ? '700' : '500', fontSize: 15 }}>{x.label}</Text>
-              {n !== null ? (
-                <View style={[styles.count, { backgroundColor: t.surface2 }]}><Text style={{ color: t.muted, fontSize: 11, fontWeight: '600' }}>{n}</Text></View>
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </View>
-  );
-}
+import BottomTabBar from './src/components/BottomTabBar';
 
 function Menu({ visible, onClose, onAction, themePref, updateHint }) {
   const t = useTheme();
@@ -229,7 +190,6 @@ function Main() {
             <Text style={{ color: theme.text, fontSize: 20, lineHeight: 22 }}>⋯</Text>
           </Pressable>
         </View>
-        <TabBar tab={tab} onChange={setTab} />
         {isUpdatePending ? (
           <Pressable onPress={() => restartApp()} accessibilityRole="button" accessibilityLabel="Restart to install the downloaded update"
             style={[styles.updateBar, { backgroundColor: theme.accent }]}>
@@ -244,7 +204,7 @@ function Main() {
         ) : (
           <Dashboard onGoto={setTab} onLoadSample={loadSample} onRestore={restore} onImport={() => { setTab('stocks'); importScreenshots(); }} />
         )}
-        <View style={{ height: insets.bottom, backgroundColor: theme.bg }} />
+        <BottomTabBar tab={tab} onChange={setTab} />
       </View>
       <HoldingForm target={form} onClose={closeForm} />
       <Modal visible={!!busy} transparent animationType="fade" onRequestClose={() => {}}>
@@ -275,8 +235,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
   appTitle: { fontSize: 22, fontWeight: '800' },
   menuBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  tab: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 12, borderBottomWidth: 2 },
-  count: { marginLeft: 6, borderRadius: 99, paddingHorizontal: 6, minWidth: 20, alignItems: 'center' },
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingTop: 8 },
   grabber: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 6 },

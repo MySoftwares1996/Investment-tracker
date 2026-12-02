@@ -16,7 +16,7 @@ const CONTRIBUTORY = ['PPF', 'NPS', 'Recurring Deposit (RD)', 'Sukanya Samriddhi
 
 const CATEGORIES = [
   {
-    id: 'stocks', label: 'Stocks', singular: 'stock', titleKey: 'name', colorKey: 'c1', cagr: () => true,
+    id: 'stocks', label: 'Stocks', tab: 'Stocks', icon: 'stocks', singular: 'stock', titleKey: 'name', colorKey: 'c1', cagr: () => true,
     blurb: 'Equity shares held in your demat accounts.',
     fields: [
       { key: 'name', label: 'Company / symbol', short: 'Stock', type: 'text', required: true, card: true, placeholder: 'e.g. RELIANCE' },
@@ -32,7 +32,7 @@ const CATEGORIES = [
     ],
   },
   {
-    id: 'mf', label: 'Mutual Funds', singular: 'mutual fund', titleKey: 'scheme', colorKey: 'c2', cagr: (it) => it.mode === 'Lump sum',
+    id: 'mf', label: 'Mutual Funds', tab: 'Funds', icon: 'funds', singular: 'mutual fund', titleKey: 'scheme', colorKey: 'c2', cagr: (it) => it.mode === 'Lump sum',
     blurb: 'SIP and lump-sum mutual fund investments.',
     fields: [
       { key: 'scheme', label: 'Scheme name', short: 'Scheme', type: 'text', required: true, card: true, placeholder: 'e.g. Parag Parikh Flexi Cap – Direct Growth' },
@@ -50,7 +50,7 @@ const CATEGORIES = [
     ],
   },
   {
-    id: 'metals', label: 'Gold & Silver', singular: 'gold / silver holding', titleKey: 'description', colorKey: 'c3', cagr: () => true,
+    id: 'metals', label: 'Gold & Silver', tab: 'Gold', icon: 'gold', singular: 'gold / silver holding', titleKey: 'description', colorKey: 'c3', cagr: () => true,
     blurb: 'Physical, digital and paper gold, silver and platinum. Set today\'s rates once and every holding is revalued.',
     fields: [
       { key: 'description', label: 'Description', type: 'text', required: true, card: true, placeholder: 'e.g. Wedding necklace' },
@@ -66,7 +66,7 @@ const CATEGORIES = [
     ],
   },
   {
-    id: 'property', label: 'Property', singular: 'property', titleKey: 'name', colorKey: 'c4', cagr: () => true,
+    id: 'property', label: 'Property', tab: 'Property', icon: 'property', singular: 'property', titleKey: 'name', colorKey: 'c4', cagr: () => true,
     blurb: 'Houses, flats, plots and land. Home loans are subtracted to give net equity.',
     fields: [
       { key: 'name', label: 'Property name', short: 'Property', type: 'text', required: true, card: true, placeholder: 'e.g. 2BHK, Whitefield' },
@@ -84,7 +84,7 @@ const CATEGORIES = [
     
   },
   {
-    id: 'epf', label: 'EPFO', singular: 'EPF account', titleKey: 'employer', colorKey: 'c5',
+    id: 'epf', label: 'EPFO', tab: 'EPF', icon: 'epf', singular: 'EPF account', titleKey: 'employer', colorKey: 'c5',
     blurb: 'Employees\' Provident Fund (incl. VPF). Copy figures from your EPFO passbook. EPS (pension) is shown for reference but not counted in value.',
     fields: [
       { key: 'employer', label: 'Employer / establishment', short: 'Employer', type: 'text', required: true, card: true },
@@ -104,7 +104,7 @@ const CATEGORIES = [
     ],
   },
   {
-    id: 'others', label: 'Others', singular: 'investment', titleKey: 'name', colorKey: 'c6', cagr: (it) => !it.monthly && !CONTRIBUTORY.includes(it.type),
+    id: 'others', label: 'Others', tab: 'Others', icon: 'others', singular: 'investment', titleKey: 'name', colorKey: 'c6', cagr: (it) => !it.monthly && !CONTRIBUTORY.includes(it.type),
     blurb: 'PPF, NPS, FD, RD, bonds, small-savings schemes, crypto, REITs, insurance policies, cash and anything else.',
     fields: [
       { key: 'name', label: 'Name', type: 'text', required: true, card: true, placeholder: 'e.g. SBI PPF' },
@@ -123,4 +123,7 @@ const CATEGORIES = [
   },
 ];
 
-module.exports = { CATEGORIES, OTHER_TYPES, CONTRIBUTORY };
+/** Icons the bottom tab bar can draw (see src/components/TabIcon.js), including the Dashboard's. */
+const TAB_ICONS = ['dashboard', 'stocks', 'funds', 'gold', 'property', 'epf', 'others'];
+
+module.exports = { CATEGORIES, OTHER_TYPES, CONTRIBUTORY, TAB_ICONS };
