@@ -1,0 +1,11 @@
+{
+  "name": "investment-tracker",
+  "version": "1.0.0",
+  "description": "Personal investment tracker for stocks, mutual funds, gold & silver, property, EPF and more. Runs entirely in the browser.",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test"
+  },
+  "license": "MIT"
+}
