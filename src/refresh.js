@@ -32,7 +32,7 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
         try { q = await M.stockQuote(symbol, fetchFn); } catch (e) {
           if (it.symbol) throw e;
           const found = await M.findStock(it.name, fetchFn);       // "Eternal (Zomato)" style names
-          if (!found) throw new Error('symbol not found');
+          if (!found) throw new Error('symbol not found. Type its NSE ticker in the Symbol field');
           q = await M.stockQuote(found.symbol, fetchFn);
         }
         patches.push({ catId: 'stocks', id: it.id, patch: { currentPrice: q.price, symbol: q.symbol, priceDate: (q.time || today).slice(0, 10) } });

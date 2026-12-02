@@ -112,3 +112,16 @@ test('a fund saved with a screen title in its name is still found, and its name 
   assert.equal(next.holdings.mf[0].scheme, 'HDFC Mid Cap Fund Direct Growth');
   assert.equal(next.holdings.mf[0].nav, 200);
 });
+
+test('broker names are searched in several forms and the listing must match the name', async () => {
+  const seen = [];
+  const net = fakeNet([[/finance\/search\?q=([^&]*)/, (url) => {
+    const q = decodeURIComponent(/q=([^&]*)/.exec(url)[1]); seen.push(q);
+    if (q === 'Zomato') return reply({ quotes: [{ symbol: 'ETERNAL.NS', quoteType: 'EQUITY', longname: 'Eternal Limited' }, { symbol: 'FOO.NS', quoteType: 'EQUITY', longname: 'Foo Ltd' }] });
+    if (q === 'Shradha AI Tech') return reply({ quotes: [{ symbol: 'SHRADHA.BO', quoteType: 'EQUITY', longname: 'Shradha AI Technologies Limited' }] });
+    return reply({ quotes: [{ symbol: 'ZZZ.NS', quoteType: 'EQUITY', longname: 'Unrelated Ltd' }] });
+  }]]);
+  assert.equal((await M.findStock('Eternal (Zomato)', net)).symbol, 'ETERNAL.NS');
+  assert.equal((await M.findStock('Shradha AI Tech.', net)).symbol, 'SHRADHA.BO');
+  assert.equal(await M.findStock('Nothing Matches', net), null);
+});

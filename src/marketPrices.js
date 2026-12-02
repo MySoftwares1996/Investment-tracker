@@ -127,11 +127,33 @@ async function stockQuote(symbolOrTicker, fetchFn) {
   return { symbol, price, time: at > 0 ? new Date(at * 1000).toISOString() : null, changePct: prev > 0 ? round2(((price - prev) / prev) * 100) : null };
 }
 
+/** Ways a broker's name may be searched: "Eternal (Zomato)" -> "Eternal", "Zomato", the whole name. */
+function stockQueries(name) {
+  const full = String(name || '').trim();
+  const paren = (full.match(/\(([^)]*)\)/) || [])[1];
+  const bare = full.replace(/\([^)]*\)/g, ' ').replace(/[.\u2026,]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = bare.split(' ').filter(Boolean);
+  const out = [bare, paren && paren.trim(), full, words.slice(0, 2).join(' '), words[0]].filter(Boolean);
+  return out.filter((q, i) => out.indexOf(q) === i);
+}
+
+/** Find the NSE (else BSE) listing for a name: { symbol, name } or null. A listing must share the start of the name. */
 async function findStock(name, fetchFn) {
-  const body = await makeYahoo(makeGet(fetchFn))(`/v1/finance/search?q=${encodeURIComponent(name)}&quotesCount=10&newsCount=0&region=IN&lang=en-IN`);
-  const q = ((body && body.quotes) || []).filter((x) => /\.(NS|BO)$/i.test(x.symbol || '') && ['EQUITY', 'ETF'].includes(String(x.quoteType || '').toUpperCase()));
-  const best = q.find((x) => /\.NS$/i.test(x.symbol)) || q[0];
-  return best ? { symbol: best.symbol, name: best.longname || best.shortname || best.symbol } : null;
+  const yahoo = makeYahoo(makeGet(fetchFn));
+  const lead = String(name || '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').trim().split(/\s+/)[0] || '';
+  const paren = String((String(name).match(/\(([^)]*)\)/) || [])[1] || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const stems = [lead.slice(0, 5), paren.slice(0, 5)].filter((x) => x.length >= 3);
+  let lastError = null;
+  for (const q of stockQueries(name)) {
+    let body;
+    try { body = await yahoo(`/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=10&newsCount=0&region=IN&lang=en-IN`); } catch (e) { lastError = e; continue; }
+    const list = ((body && body.quotes) || []).filter((x) => /\.(NS|BO)$/i.test(x.symbol || '') && ['EQUITY', 'ETF'].includes(String(x.quoteType || '').toUpperCase()))
+      .filter((x) => { const hay = `${x.longname || ''} ${x.shortname || ''} ${x.symbol}`.toLowerCase().replace(/[^a-z0-9 ]+/g, ' '); return stems.some((st) => hay.includes(st)); });
+    const best = list.find((x) => /\.NS$/i.test(x.symbol)) || list[0];
+    if (best) return { symbol: best.symbol, name: best.longname || best.shortname || best.symbol };
+  }
+  if (lastError) throw lastError;
+  return null;
 }
 
 /* --------------------------------------------------------------- metals -- */
@@ -176,4 +198,4 @@ async function metalRates({ adjustPct = DEFAULT_ADJUST, fetchFn } = {}) {
   return out;
 }
 
-module.exports = { METALS, DEFAULT_ADJUST, fundScore, bestFund, findFund, fundNav, toSymbol, stockQuote, findStock, metalRates };
+module.exports = { METALS, DEFAULT_ADJUST, fundScore, bestFund, findFund, fundNav, toSymbol, stockQuote, findStock, stockQueries, metalRates };

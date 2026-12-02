@@ -20,6 +20,7 @@ const CATEGORIES = [
     blurb: 'Equity shares held in your demat accounts.',
     fields: [
       { key: 'name', label: 'Company / symbol', short: 'Stock', type: 'text', required: true, card: true, placeholder: 'e.g. RELIANCE' },
+      { key: 'symbol', label: 'Price symbol', type: 'text', placeholder: 'NSE ticker for live price, e.g. INFY' },
       { key: 'exchange', more: true, label: 'Exchange', type: 'select', options: ['NSE', 'BSE', 'NASDAQ', 'NYSE', 'Other'], card: true },
       { key: 'qty', label: 'Quantity', short: 'Qty', type: 'number', required: true, card: true, step: 'any' },
       { key: 'avgPrice', label: 'Avg. buy price (₹)', short: 'Avg price', type: 'number', required: true, card: true, money: true, step: 'any' },
