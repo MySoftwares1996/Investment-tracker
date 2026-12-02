@@ -71,14 +71,12 @@ bar. You can also check by hand from **⋯ → Check for updates**. Your saved d
 1. Create a free account at [expo.dev](https://expo.dev), then **create a project** with the slug `investment-tracker`
    and copy its **Project ID** (a long id like `1b2c3d4e-5f60-…`) from the project page.
 2. On expo.dev open **Account settings → Access tokens** and create a token. Copy it.
-3. In this GitHub repository open **Settings → Secrets and variables → Actions** and add:
-   - under **Variables**: `EAS_PROJECT_ID` = the project ID from step 1
-   - under **Secrets**: `EXPO_TOKEN` = the token from step 2
+3. In this GitHub repository open **Settings → Secrets and variables → Actions → Secrets** and add `EXPO_TOKEN` = the token from step 2.
+   (The project ID is already built into the app; set an `EAS_PROJECT_ID` variable only to use a different project.)
 4. Run **Actions → Build Android APK → Run workflow** once and install that APK. This APK knows where to look for updates.
    (APKs built before this setup cannot receive updates.)
 
-From then on, push your change and the **Publish over-the-air update** workflow sends it to the app. Until the variable and the
-secret exist, that workflow simply says "not set up" and does nothing, and the app is built with updates off.
+From then on, push your change and the **Publish over-the-air update** workflow sends it to the app. Until the secret exists, that workflow simply says "not set up" and does nothing, and the app is built with updates off.
 
 ### What an update can and cannot change
 

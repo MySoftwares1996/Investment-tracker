@@ -17,10 +17,10 @@ function configWith(env) {
   }
 }
 
-test('OTA updates are off without a project ID (the app still builds and runs offline)', () => {
+test('OTA is on by default, using the built-in project', () => {
   const c = configWith({});
-  assert.deepEqual(c.updates, { enabled: false });
-  assert.equal(c.extra && c.extra.eas, undefined);
+  assert.equal(c.updates.enabled, true);
+  assert.equal(c.updates.url, 'https://u.expo.dev/befbd7a2-32fc-4e31-95cd-0297877223d5');
 });
 
 test('a project ID turns on OTA, pointed at the production channel', () => {

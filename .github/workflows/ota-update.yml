@@ -4,7 +4,6 @@ name: Publish over-the-air update
 # apps pick up changes without a new APK. Runs on every push to the default branch.
 #
 # One-time setup (see README, "Over-the-air updates"):
-#   - repository variable  EAS_PROJECT_ID  (the project ID from expo.dev)
 #   - repository secret    EXPO_TOKEN      (an access token from expo.dev)
 # Until both exist this workflow does nothing.
 #
@@ -34,15 +33,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID || 'befbd7a2-32fc-4e31-95cd-0297877223d5' }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       CI: '1'
     steps:
       - name: Check that updates are set up
         id: setup
         run: |
-          if [ -z "$EAS_PROJECT_ID" ] || [ -z "$EXPO_TOKEN" ]; then
-            echo "::notice::Over-the-air updates are not set up yet (needs the EAS_PROJECT_ID variable and EXPO_TOKEN secret). Nothing to publish."
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::notice::Over-the-air updates are not set up yet (needs the EXPO_TOKEN secret). Nothing to publish."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"

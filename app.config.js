@@ -4,15 +4,17 @@
  * - ANDROID_VERSION_CODE (CI run number) gives every APK a higher versionCode, so a new
  *   APK installs as an update. APP_VERSION (from a v1.2.3 tag) sets the visible version.
  * - EAS_PROJECT_ID turns on over-the-air (OTA) updates through Expo's EAS Update service.
- *   Without it the app is built with updates switched off, which is fine and fully offline.
+ *   Defaults to the project above; an invalid value switches updates off.
  *   UPDATES_CHANNEL (default "production") is the channel the app listens to.
  */
+// Expo project that hosts this app's updates (not a secret). EAS_PROJECT_ID overrides it.
+const DEFAULT_PROJECT_ID = 'befbd7a2-32fc-4e31-95cd-0297877223d5';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 module.exports = ({ config }) => {
   const versionCode = parseInt(process.env.ANDROID_VERSION_CODE || '', 10);
 
-  const projectId = (process.env.EAS_PROJECT_ID || '').trim();
+  const projectId = (process.env.EAS_PROJECT_ID || DEFAULT_PROJECT_ID).trim();
   const channel = (process.env.UPDATES_CHANNEL || 'production').trim();
   const otaEnabled = UUID.test(projectId);
   if (projectId && !otaEnabled) {
