@@ -49,7 +49,7 @@ function numbersIn(text) {
 
 /** Numbers with a leading +/- sign applied: "+₹1,541.73 (32.06%)" → [1541.73, 32.06]. */
 function signedNumbers(text) {
-  const re = new RegExp(`([+${MINUS_CLASS}])?\\s*[^\\d\\s+${MINUS_CLASS}()%.,]{0,2}\\s*(\\d[\\d,.]*\\d|\\d)`, 'g');
+  const re = new RegExp(`([+${MINUS_CLASS}])?\\s*[^\\d\\s+${MINUS_CLASS}().,]{0,2}\\s*(\\d[\\d,.]*\\d|\\d)`, 'g'); // a stray symbol (even %) may sit between a sign and its number
   const out = [];
   for (const m of String(text).matchAll(re)) {
     const n = parseNumber(m[2]);

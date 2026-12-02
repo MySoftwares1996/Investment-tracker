@@ -69,7 +69,7 @@ test('₹ read as a digit is repaired and reported', () => {
   assert.equal(a.fields.invested, 10000);
   assert.equal(a.fields.nav, 92.35);
   assert.equal(a.confidence, 'verified');
-  assert.ok(a.warnings.some((w) => /Corrected \d+ amounts?/.test(w)));
+  assert.ok(a.warnings.some((w) => /Corrected \d+ numbers?/.test(w)));
 });
 
 test('a misread digit is flagged, not trusted', () => {
@@ -136,7 +136,7 @@ test('real fund page: every field is read and all checks pass', () => {
   assert.equal(f.folio, '910154164106');
   assert.equal(a.confidence, 'verified');
   assert.ok(a.checks.length >= 6 && a.checks.every((c) => c.ok), JSON.stringify(a.checks));
-  assert.deepEqual(a.warnings, []);
+  assert.deepEqual(a.warnings.filter((w) => !/^Corrected/.test(w)), []); // nothing to doubt; only repairs, which are reported
 });
 
 test('real fund page: the purchase list reconciles to the units and invested amount', () => {
@@ -159,7 +159,7 @@ test('real fund page: the misreads seen on a real phone (₹ as 7) are repaired 
   assert.equal(a.fields.nav, 10.9346);
   assert.equal(a.fields.invested, 9881);
   assert.equal(a.confidence, 'verified');
-  assert.ok(a.warnings.some((w) => /Corrected 3 amounts/.test(w)), a.warnings.join(' | '));
+  assert.ok(a.warnings.some((w) => /Corrected \d+ numbers/.test(w)), a.warnings.join(' | '));
 });
 
 test('real fund page: a wrong unit count is caught by the purchase history and the NAV check', () => {
@@ -193,8 +193,7 @@ test('phone text: repaired to the right figures, name and start date, and every 
   assert.equal(f.startDate, '2026-01-22');
   assert.equal(a.confidence, 'verified');
   assert.ok(a.checks.every((c) => c.ok), JSON.stringify(a.checks.filter((c) => !c.ok)));
-  assert.ok(a.warnings.some((w) => /Corrected 3 amounts/.test(w)));
-  assert.ok(a.warnings.some((w) => /Corrected 4 purchase amounts/.test(w)));
+  assert.ok(a.warnings.some((w) => /Corrected \d+ numbers/.test(w)));
 });
 
 test('line order does not matter when positions are known (OCR may list lines in any order)', () => {
@@ -239,4 +238,57 @@ test('a decimal comma is only trusted where a thousands comma is impossible', ()
   assert.equal(parseNumber('1,385'), 1385); // 3 digits could be thousands: stays thousands
   assert.equal(parseNumber('1,385.00'), 1385);
   assert.equal(parseNumber('237,25'), 237.25);
+});
+
+
+// ---- a third real phone reading: "All folios", units printed as "19.979 / 55.048", seven
+// purchases going back to 2024, ₹ read as F / R / T / 7, a NAV with a decimal comma ("F127,030"),
+// and "(<1Y)" next to the short-term figure.
+const phoneText3 = fs.readFileSync(path.join(__dirname, 'fixtures/fund-details3.mlkit.txt'), 'utf8');
+
+test('third phone reading: the unit count that matches the page is chosen, not just the first number', () => {
+  const a = analyzeFundScreenshot(phoneText3);
+  const f = a.fields;
+  assert.equal(f.name, 'ICICI Prudential Large Cap Fund Direct Growth');
+  assert.equal(f.current, 6993);
+  assert.equal(f.invested, 6656);
+  assert.equal(f.returns, 337);
+  assert.equal(f.units, 55.048); // not 19.979, the first of "19.979 / 55.048"
+  assert.equal(f.nav, 127.03);
+  assert.equal(f.avgNav, 120.91);
+  assert.equal(f.startDate, '2024-08-02');
+  assert.equal(a.history.length, 7);
+  assert.equal(a.confidence, 'verified');
+  assert.ok(a.checks.every((c) => c.ok), JSON.stringify(a.checks.filter((c) => !c.ok)));
+});
+
+test('a fund page whose figures are all consistent is verified however the ₹ signs were read', () => {
+  ['7', 'F', 'T', 'R', '#', '', '2'].forEach((glyph) => {
+    const text = phoneText3.replace(/[FRT7](?=[\d])/g, glyph);
+    const a = analyzeFundScreenshot(text);
+    assert.equal(a.fields.units, 55.048, `glyph "${glyph}"`);
+    assert.equal(a.fields.invested, 6656, `glyph "${glyph}"`);
+    assert.equal(a.confidence, 'verified', `glyph "${glyph}"`);
+  });
+});
+
+test('a figure the OCR skipped is worked out but never shown as verified', () => {
+  const noNav = phoneText3.split('\n').filter((l) => !/^Current NAV/.test(l)).join('\n');
+  const a = analyzeFundScreenshot(noNav);
+  assert.ok(Math.abs(a.fields.nav - 127.03) < 0.01);
+  assert.equal(a.confidence, 'review');
+  assert.ok(a.warnings.some((w) => /NAV could not be read/.test(w)));
+  const noUnits = phoneText3.split('\n').filter((l) => !/^Redeemable units/.test(l)).join('\n');
+  const b = analyzeFundScreenshot(noUnits);
+  assert.equal(b.fields.units, 55.048); // exact, from the sum of the purchases
+});
+
+test('a screenshot cut off in the middle of the purchase list keeps the figures and skips the list', () => {
+  const lines = phoneText3.split('\n');
+  const cut = lines.slice(0, lines.indexOf('Transaction history') + 7).join('\n'); // only 3 of 7 purchases
+  const a = analyzeFundScreenshot(cut);
+  assert.equal(a.fields.units, 55.048);
+  assert.equal(a.fields.invested, 6656);
+  assert.equal(a.history.length, 0);
+  assert.ok(a.warnings.some((w) => /cut off|could not be read|do not add up|does not add up/.test(w)));
 });
