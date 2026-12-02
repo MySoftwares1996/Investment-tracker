@@ -42,6 +42,19 @@ function withLots(h, lots) {
   return next;
 }
 
+/** Take `units` off a fund's purchases, oldest first; a part-sold purchase keeps its share of the amount. */
+function reduceFundLots(lots, units) {
+  let left = units;
+  const out = [];
+  oldestFirst(lots).forEach((l) => {
+    if (l.units === undefined || l.units === null || left <= 1e-9) { out.push(l); return; }
+    const take = Math.min(l.units, left);
+    left -= take;
+    if (l.units - take > 1e-9) out.push({ ...l, units: round(l.units - take, 4), amount: round(l.amount * ((l.units - take) / l.units), 2) });
+  });
+  return out;
+}
+
 /** Validate and apply an entry. Returns { state } or { error }. */
 function applyEntry(state, entry) {
   const type = entry.type;
@@ -111,6 +124,9 @@ function applyEntry(state, entry) {
       if (priceGiven) next.nav = price;
       if (date && !next.startDate) next.startDate = date;
       if (type === 'sip' && !next.mode) next.mode = 'SIP';
+      next.lots = (Array.isArray(base.lots) ? base.lots : []).concat([{
+        amount: round(amount, 2), ...(units ? { units } : {}), ...(price ? { price } : {}), ...(date ? { date } : {}),
+      }]);
       holdingId = next.id;
       holdings = holding ? holdings.map((h) => (h.id === holding.id ? next : h)) : holdings.concat([next]);
     } else {
@@ -121,6 +137,7 @@ function applyEntry(state, entry) {
         const keep = (heldUnits - units) / heldUnits;
         next = { ...base, units: round(heldUnits - units, 4), invested: round(invested * keep, 2), updatedAt: new Date().toISOString() };
         if (priceGiven) next.nav = price;
+        if (Array.isArray(base.lots) && base.lots.length) next.lots = reduceFundLots(base.lots, units);
         holdings = next.units <= 0.0001 ? holdings.filter((h) => h.id !== base.id) : holdings.map((h) => (h.id === base.id ? next : h));
       } else {
         // No unit count on record: reduce the invested amount by what was sold.

@@ -67,7 +67,8 @@ export function sampleData() {
     { name: 'ITC', exchange: 'BSE', qty: 300, avgPrice: 265, currentPrice: 418, sector: 'FMCG', buyDate: y(5), broker: 'Groww' },
   ]);
   add('mf', [
-    { scheme: 'Flexi Cap Fund – Direct Growth', amc: 'Sample AMC', fundType: 'Equity – Flexi / Multi cap', mode: 'SIP', invested: 360000, units: 5210.4, nav: 92.35, sipAmount: 10000, sipDay: 5, startDate: y(3) },
+    { scheme: 'Flexi Cap Fund – Direct Growth', amc: 'Sample AMC', fundType: 'Equity – Flexi / Multi cap', mode: 'SIP', invested: 360000, units: 5210.4, nav: 92.35, sipAmount: 10000, sipDay: 5, startDate: y(3),
+      lots: [{ amount: 120000, units: 1800, price: 66.67, date: y(3) }, { amount: 120000, units: 1700.4, price: 70.57, date: y(2) }, { amount: 120000, units: 1710, price: 70.18, date: y(1) }] },
     { scheme: 'Nifty 50 Index Fund – Direct', amc: 'Sample AMC', fundType: 'Index fund / ETF', mode: 'SIP + Lump sum', invested: 250000, units: 11420, nav: 26.1, sipAmount: 5000, sipDay: 10, startDate: y(2) },
     { scheme: 'Tax Saver (ELSS) – Direct', amc: 'Sample AMC', fundType: 'ELSS (tax saver)', mode: 'Lump sum', invested: 150000, units: 1650, nav: 118.4, startDate: y(4) },
   ]);

@@ -45,6 +45,7 @@ const CATEGORIES = [
       { key: 'sipAmount', more: true, label: 'Monthly SIP (₹)', type: 'number', money: true, step: 'any' },
       { key: 'sipDay', more: true, label: 'SIP date (day of month)', type: 'number', min: 1, max: 31 },
       { key: 'folio', more: true, label: 'Folio number', type: 'text' },
+      { key: 'lots', label: 'Purchase history', type: 'lots', hint: 'Each purchase with its date, amount, units and NAV. Used for XIRR and the purchase-wise view.' },
       { key: 'startDate', more: true, label: 'Start date', type: 'date' },
       { key: 'notes', more: true, label: 'Notes', type: 'textarea' },
     ],

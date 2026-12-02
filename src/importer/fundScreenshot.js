@@ -275,6 +275,15 @@ function toFundHolding(a) {
   if (f.nav !== null && f.nav !== undefined) item.nav = f.nav;
   if (f.folio) item.folio = f.folio;
   if (f.startDate) item.startDate = f.startDate; // earliest purchase, when the purchase list reconciles
+  // The purchase list is kept only when it adds up to the units and the invested amount.
+  if (a.history && a.history.length) {
+    item.lots = a.history.map((h) => ({
+      amount: h.amount,
+      ...(h.units !== null ? { units: h.units } : {}),
+      ...(h.price !== null ? { price: h.price } : {}),
+      ...(h.date ? { date: h.date } : {}),
+    }));
+  }
   return item;
 }
 

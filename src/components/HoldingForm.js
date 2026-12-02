@@ -18,31 +18,41 @@ const DEFAULTS = {
 
 // ----------------------------------------------------------- draft <-> item --
 
+const str = (v) => (v === undefined || v === null ? '' : String(v));
+
 function toDraft(cat, item) {
   const d = {};
   cat.fields.forEach((f) => {
     const v = item[f.key];
     if (f.type === 'lots') {
-      d.lots = (Array.isArray(v) ? v : []).map((l) => ({
-        qty: l.qty === undefined || l.qty === null ? '' : String(l.qty),
-        price: l.price === undefined || l.price === null ? '' : String(l.price),
-        date: l.date || '',
-      }));
+      d.lots = (Array.isArray(v) ? v : []).map((l) => (cat.id === 'mf'
+        ? { amount: str(l.amount), units: str(l.units), price: str(l.price), date: l.date || '' }
+        : { qty: str(l.qty), price: str(l.price), date: l.date || '' }));
     } else if (v !== undefined && v !== null) d[f.key] = String(v);
   });
   return d;
 }
 
-/** Rows of the purchase list that are complete. */
-function validLots(draft) {
-  return (draft.lots || [])
+/** Rows of the purchase list that are complete. A fund purchase needs an amount; a stock lot a quantity and price. */
+function validLots(draft, fund) {
+  const rows = draft.lots || [];
+  if (fund) {
+    return rows
+      .map((l) => ({ amount: Calc.num(l.amount), units: (l.units || '').trim() === '' ? null : Calc.num(l.units), price: (l.price || '').trim() === '' ? null : Calc.num(l.price), date: (l.date || '').trim() }))
+      .filter((l) => l.amount > 0);
+  }
+  return rows
     .map((l) => ({ qty: Calc.num(l.qty), price: Calc.num(l.price), date: (l.date || '').trim() }))
     .filter((l) => l.qty > 0 && l.price > 0);
 }
 
-/** Rows that were started but are missing a quantity or a price. */
-function incompleteLots(draft) {
+/** Rows that were started but are missing what they need. */
+function incompleteLots(draft, fund) {
   return (draft.lots || []).filter((l) => {
+    if (fund) {
+      const started = ['amount', 'units', 'price'].some((k) => (l[k] || '').trim() !== '');
+      return started && !(Calc.num(l.amount) > 0);
+    }
     const started = (l.qty || '').trim() !== '' || (l.price || '').trim() !== '';
     return started && !(Calc.num(l.qty) > 0 && Calc.num(l.price) > 0);
   });
@@ -56,8 +66,14 @@ function fromDraft(cat, draft) {
     if (v !== '') data[f.key] = f.type === 'number' ? Calc.num(v) : v;
   });
   if (cat.fields.some((f) => f.type === 'lots')) {
-    const lots = validLots(draft);
-    if (lots.length) {
+    const fund = cat.id === 'mf';
+    const lots = validLots(draft, fund);
+    if (lots.length && fund) {
+      // Fund totals (invested, units, NAV) stay as entered; the purchases add the detail and XIRR.
+      data.lots = lots.map((l) => ({ amount: l.amount, ...(l.units !== null ? { units: l.units } : {}), ...(l.price !== null ? { price: l.price } : {}), ...(l.date ? { date: l.date } : {}) }));
+      const dates = lots.map((l) => l.date).filter((d) => Calc.toDate(d)).sort();
+      if (!data.startDate && dates.length) data.startDate = dates[0];
+    } else if (lots.length) {
       data.lots = lots.map((l) => (l.date ? l : { qty: l.qty, price: l.price }));
       // Quantity and average price always follow the purchase list.
       const t = Calc.lotTotals(lots);
@@ -176,29 +192,26 @@ function Field({ f, value, onChange, onOpenSelect, locked }) {
   );
 }
 
-function LotsEditor({ f, lots, onChange }) {
+function LotsEditor({ f, lots, onChange, fund }) {
   const t = useTheme();
-  const valid = validLots({ lots });
-  const totals = Calc.lotTotals(valid);
+  const valid = validLots({ lots }, fund);
+  const totals = fund ? null : Calc.lotTotals(valid);
   const update = (i, patch) => onChange(lots.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  const rowOf = (label, node) => (<View style={formStyles.fieldRow}><View style={formStyles.fieldLine}><Text style={[formStyles.fieldLabel, { color: t.text }]}>{label}</Text>{node}</View></View>);
+  const input = (l, i, key, placeholder, label) => (
+    <TextInput style={[formStyles.valueInput, { color: t.text }]} value={l[key]} onChangeText={(v) => update(i, { [key]: v })} keyboardType="decimal-pad"
+      placeholder={placeholder} placeholderTextColor={t.muted} accessibilityLabel={`Purchase ${i + 1} ${label}`} />
+  );
   return (
     <View>
       <SectionLabel>{f.label}</SectionLabel>
       {lots.map((l, i) => (
         <View key={i} style={{ marginBottom: 10 }}>
           <Group>
-            <View style={formStyles.fieldRow}><View style={formStyles.fieldLine}>
-              <Text style={[formStyles.fieldLabel, { color: t.text }]}>Quantity</Text>
-              <TextInput style={[formStyles.valueInput, { color: t.text }]} value={l.qty} onChangeText={(v) => update(i, { qty: v })} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={t.muted} accessibilityLabel={`Purchase ${i + 1} quantity`} />
-            </View></View>
-            <View style={formStyles.fieldRow}><View style={formStyles.fieldLine}>
-              <Text style={[formStyles.fieldLabel, { color: t.text }]}>Price</Text>
-              <TextInput style={[formStyles.valueInput, { color: t.text }]} value={l.price} onChangeText={(v) => update(i, { price: v })} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={t.muted} accessibilityLabel={`Purchase ${i + 1} price`} />
-            </View></View>
-            <View style={formStyles.fieldRow}><View style={formStyles.fieldLine}>
-              <Text style={[formStyles.fieldLabel, { color: t.text }]}>Date</Text>
-              <DateValue value={l.date} onChange={(d) => update(i, { date: d })} label={`Purchase ${i + 1} date`} />
-            </View></View>
+            {fund ? rowOf('Amount (₹)', input(l, i, 'amount', 'Required', 'amount')) : rowOf('Quantity', input(l, i, 'qty', '0', 'quantity'))}
+            {fund ? rowOf('Units', input(l, i, 'units', 'Optional', 'units')) : null}
+            {rowOf(fund ? 'NAV (₹)' : 'Price', input(l, i, 'price', fund ? 'Optional' : '0.00', fund ? 'NAV' : 'price'))}
+            {rowOf('Date', <DateValue value={l.date} onChange={(d) => update(i, { date: d })} label={`Purchase ${i + 1} date`} />)}
             <Pressable onPress={() => onChange(lots.filter((_, k) => k !== i))} accessibilityRole="button" accessibilityLabel={`Remove purchase ${i + 1}`} style={formStyles.fieldRow}>
               <Text style={{ color: t.neg, fontSize: 16, textAlign: 'center' }}>Remove purchase</Text>
             </Pressable>
@@ -206,13 +219,15 @@ function LotsEditor({ f, lots, onChange }) {
         </View>
       ))}
       <Group>
-        <Pressable onPress={() => onChange([...lots, { qty: '', price: '', date: '' }])} accessibilityRole="button" accessibilityLabel="Add purchase" style={formStyles.fieldRow}>
+        <Pressable onPress={() => onChange([...lots, fund ? { amount: '', units: '', price: '', date: '' } : { qty: '', price: '', date: '' }])} accessibilityRole="button" accessibilityLabel="Add purchase" style={formStyles.fieldRow}>
           <Text style={{ color: t.accent, fontSize: 16, fontWeight: '600' }}>+ Add purchase</Text>
         </Pressable>
       </Group>
       {valid.length ? (
         <Text style={{ color: t.text, fontSize: 13, marginTop: 8, marginLeft: 16 }}>
-          <Text style={{ fontWeight: '700' }}>{number(totals.qty)} shares</Text> · average {money(totals.avgPrice, true)} · cost {money(totals.qty * totals.avgPrice, true)}
+          {fund
+            ? <><Text style={{ fontWeight: '700' }}>{valid.length} purchase{valid.length === 1 ? '' : 's'}</Text> · {money(valid.reduce((a, l) => a + l.amount, 0), true)}{valid.every((l) => l.units !== null) ? ` · ${number(Math.round(valid.reduce((a, l) => a + l.units, 0) * 1000) / 1000)} units` : ''}</>
+            : <><Text style={{ fontWeight: '700' }}>{number(totals.qty)} shares</Text> · average {money(totals.avgPrice, true)} · cost {money(totals.qty * totals.avgPrice, true)}</>}
         </Text>
       ) : null}
       {f.hint ? <Text style={[formStyles.hint, { color: t.muted, marginLeft: 16 }]}>{f.hint}</Text> : null}
@@ -283,8 +298,9 @@ export default function HoldingForm({ target, onClose }) {
   }, [target]);
 
   const preview = useMemo(() => (cat ? valuate(state, cat.id, fromDraft(cat, draft)) : null), [cat, draft, state]);
-  const lots = useMemo(() => validLots(draft), [draft]);
-  const lotTotals = useMemo(() => Calc.lotTotals(lots), [lots]);
+  const isFund = !!cat && cat.id === 'mf';
+  const lots = useMemo(() => validLots(draft, isFund), [draft, isFund]);
+  const lotTotals = useMemo(() => (isFund ? { qty: 0, avgPrice: 0 } : Calc.lotTotals(lots)), [lots, isFund]);
 
   if (!target || !cat) return null;
 
@@ -308,8 +324,8 @@ export default function HoldingForm({ target, onClose }) {
   const lotsField = cat.fields.find((f) => f.type === 'lots');
 
   const save = () => {
-    if (incompleteLots(draft).length) {
-      Alert.alert('Purchase history', 'Every purchase needs both a quantity and a price. Fill them in or remove the row.');
+    if (incompleteLots(draft, isFund).length) {
+      Alert.alert('Purchase history', isFund ? 'Every purchase needs an amount. Fill it in or remove the row.' : 'Every purchase needs both a quantity and a price. Fill them in or remove the row.');
       return;
     }
     const missing = cat.fields.filter((f) => f.required && !(derived && lockedValue(f) !== undefined) && !(draft[f.key] || '').trim());
@@ -349,7 +365,7 @@ export default function HoldingForm({ target, onClose }) {
           {moreFields.length ? (
             <View style={{ marginTop: 16 }}>
               {renderGroup(moreFields.filter((f) => f.type !== 'lots'))}
-              {lotsField ? <View style={{ marginTop: 4 }}><LotsEditor f={lotsField} lots={draft.lots || []} onChange={(v) => set('lots', v)} /></View> : null}
+              {lotsField ? <View style={{ marginTop: 4 }}><LotsEditor f={lotsField} lots={draft.lots || []} fund={isFund} onChange={(v) => set('lots', v)} /></View> : null}
             </View>
           ) : null}
           {target.id ? (

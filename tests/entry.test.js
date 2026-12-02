@@ -100,3 +100,22 @@ test('an existing holding is matched by name instead of duplicated', () => {
   assert.equal(s.holdings.mf.length, 1);
   assert.equal(s.holdings.mf[0].invested, 1500);
 });
+
+test('fund purchases are kept: each buy or SIP adds a purchase with its date, amount, units and NAV', () => {
+  let s = ok(applyEntry(empty(), { type: 'sip', assetClass: 'mf', name: 'Index', amount: 1000, units: 10, price: 100, date: '2026-01-05' }));
+  s = ok(applyEntry(s, { type: 'sip', assetClass: 'mf', holdingId: s.holdings.mf[0].id, amount: 1100, units: 10, price: 110, date: '2026-02-05' }));
+  assert.deepEqual(s.holdings.mf[0].lots, [
+    { amount: 1000, units: 10, price: 100, date: '2026-01-05' },
+    { amount: 1100, units: 10, price: 110, date: '2026-02-05' },
+  ]);
+  assert.equal(s.holdings.mf[0].invested, 2100);
+});
+
+test('selling a fund uses the oldest purchases first and keeps a part-sold purchase proportionally', () => {
+  let s = ok(applyEntry(empty(), { type: 'buy', assetClass: 'mf', name: 'Index', amount: 1000, units: 10, price: 100, date: '2026-01-05' }));
+  const id = s.holdings.mf[0].id;
+  s = ok(applyEntry(s, { type: 'buy', assetClass: 'mf', holdingId: id, amount: 1100, units: 10, price: 110, date: '2026-02-05' }));
+  s = ok(applyEntry(s, { type: 'sell', assetClass: 'mf', holdingId: id, amount: 1500, units: 14, price: 120 }));
+  assert.deepEqual(s.holdings.mf[0].lots, [{ amount: 660, units: 6, price: 110, date: '2026-02-05' }]);
+  assert.equal(s.holdings.mf[0].units, 6);
+});

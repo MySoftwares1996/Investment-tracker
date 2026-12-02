@@ -154,10 +154,40 @@ function stock(it, today) {
   return result(invested, current, { startDate, xirr: xirrValue, lotCount: lots.length });
 }
 
-function mutualFund(it) {
-  const invested = num(it.invested);
-  const current = has(it.nav) && has(it.units) ? num(it.units) * num(it.nav) : invested;
-  return result(invested, current, { startDate: it.startDate || null });
+/** Purchases of a fund: [{ date, amount, units, price }] with a positive amount. */
+function fundLots(it) {
+  if (!it || !Array.isArray(it.lots)) return [];
+  return it.lots
+    .map((l) => ({
+      date: (l && l.date) || null,
+      amount: num(l && l.amount),
+      units: has(l && l.units) ? num(l.units) : null,
+      price: has(l && l.price) ? num(l.price) : null,
+    }))
+    .filter((l) => l.amount > 0);
+}
+
+function mutualFund(it, today) {
+  const lots = fundLots(it);
+  const invested = has(it.invested) ? num(it.invested) : lots.reduce((a, l) => a + l.amount, 0);
+  let units = has(it.units) ? num(it.units) : null;
+  if (units === null && lots.length && lots.every((l) => l.units !== null)) units = lots.reduce((a, l) => a + l.units, 0);
+  const current = has(it.nav) && units !== null ? units * num(it.nav) : invested;
+  let startDate = it.startDate || null;
+  let xirrValue = null;
+  if (lots.length) {
+    const dated = lots.filter((l) => toDate(l.date));
+    if (dated.length) {
+      const first = dated.map((l) => l.date).sort()[0];
+      if (!startDate || first < startDate) startDate = first;
+    }
+    const end = toDate(today) || new Date();
+    // Only meaningful with a date on every purchase and at least a month of history.
+    if (dated.length === lots.length && daysBetween(startDate, end) >= 30) {
+      xirrValue = xirr(lots.map((l) => ({ date: l.date, amount: -l.amount })).concat([{ date: end, amount: current }]));
+    }
+  }
+  return result(invested, current, { startDate, xirr: xirrValue, lotCount: lots.length });
 }
 
 function metalRate(metal, rates) {
@@ -226,7 +256,7 @@ function value(categoryId, item, ctx) {
   const c = ctx || {};
   switch (categoryId) {
     case 'stocks': return stock(item, c.today);
-    case 'mf': return mutualFund(item);
+    case 'mf': return mutualFund(item, c.today);
     case 'metals': return metal(item, c.rates);
     case 'property': return property(item);
     case 'epf': return epf(item);
@@ -249,4 +279,4 @@ function summarize(list) {
   return s;
 }
 
-module.exports = { PURITY, ESTIMABLE, num, has, toDate, yearsBetween, daysBetween, cagr, compound, xirr, round2, stockLots, lotTotals, value, summarize, metalRate };
+module.exports = { PURITY, ESTIMABLE, num, has, toDate, yearsBetween, daysBetween, cagr, compound, xirr, round2, stockLots, fundLots, lotTotals, value, summarize, metalRate };

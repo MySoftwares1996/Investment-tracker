@@ -67,6 +67,23 @@ export default function DetailScreen({ cat, id, back, onBack, onEdit, onDuplicat
   const inline = cat.fields.find((f) => f.inline);
   const lots = Array.isArray(item.lots) ? item.lots : [];
   const txs = (state.transactions || []).filter((x) => x.holdingId === id);
+
+  // One row per purchase, newest first, with what it is worth at today's price or NAV.
+  const fund = cat.id === 'mf';
+  const lotQty = lots.reduce((a, l) => a + Calc.num(l.qty), 0);
+  const unitNow = fund ? (Calc.has(item.nav) ? Calc.num(item.nav) : null) : (lotQty > 0 ? v.current / lotQty : null);
+  const purchaseRows = lots
+    .map((l) => {
+      const units = fund ? (Calc.has(l.units) ? Calc.num(l.units) : null) : Calc.num(l.qty);
+      const cost = fund ? Calc.num(l.amount) : units * Calc.num(l.price);
+      const price = Calc.has(l.price) ? Calc.num(l.price) : units ? cost / units : null;
+      const detail = units !== null
+        ? `${number(units)} ${fund ? 'units' : 'shares'}${price !== null ? ` at ${fund ? 'NAV ' : ''}${money(price, true)}` : ''}`
+        : undefined;
+      return { date: l.date || null, cost, detail, now: units !== null && unitNow ? units * unitNow : null };
+    })
+    .filter((r) => r.cost > 0)
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const hasValue = (f) => item[f.key] !== undefined && item[f.key] !== null && String(item[f.key]).trim() !== '';
   const details = cat.fields.filter((f) => f.key !== cat.titleKey && f.type !== 'lots' && f.type !== 'textarea' && hasValue(f));
 
@@ -106,15 +123,20 @@ export default function DetailScreen({ cat, id, back, onBack, onEdit, onDuplicat
           </>
         ) : null}
 
-        {lots.length ? (
+        {purchaseRows.length ? (
           <>
-            <SectionLabel>Purchases</SectionLabel>
+            <SectionLabel>Purchase history</SectionLabel>
             <Group>
-              {lots.map((l, i) => (
-                <ListRow key={i} title={`${number(Calc.num(l.qty))} shares`} subtitle={l.date ? fmtDate(l.date) : undefined}
-                  value={money(Calc.num(l.price), true)} valueSub={money(Calc.num(l.qty) * Calc.num(l.price), true)} />
+              {purchaseRows.map((r, i) => (
+                <ListRow key={i}
+                  title={r.date ? fmtDate(r.date) : `Purchase ${purchaseRows.length - i}`}
+                  subtitle={r.detail}
+                  value={money(r.cost, true)}
+                  pill={r.now !== null ? <Pill value={r.now - r.cost}>{pct((r.now - r.cost) / r.cost, 1)}</Pill> : null}
+                  valueSub={r.now === null ? undefined : undefined} />
               ))}
             </Group>
+            <Muted style={{ marginTop: 6, marginLeft: 16, fontSize: 12 }}>Each purchase with what it is worth today.</Muted>
           </>
         ) : null}
 
