@@ -1,0 +1,174 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { CATEGORIES } from './categories';
+import Calc from './calc';
+import { isoDate, today } from './format';
+
+const STORAGE_KEY = 'investment-tracker:data:v1';
+const PREFS_KEY = 'investment-tracker:prefs:v1';
+export const DATA_VERSION = 1;
+
+export function uid() {
+  return 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+
+export function emptyState() {
+  const holdings = {};
+  CATEGORIES.forEach((c) => { holdings[c.id] = []; });
+  return { version: DATA_VERSION, settings: { goldRate: '', silverRate: '', platinumRate: '', ratesUpdated: null }, holdings };
+}
+
+/** Coerce anything (old saves, imported backups) into a valid state object. */
+export function normalize(raw) {
+  const base = emptyState();
+  if (!raw || typeof raw !== 'object') return base;
+  base.settings = { ...base.settings, ...(raw.settings || {}) };
+  CATEGORIES.forEach((c) => {
+    const list = raw.holdings && raw.holdings[c.id];
+    base.holdings[c.id] = Array.isArray(list)
+      ? list.filter((x) => x && typeof x === 'object').map((x) => ({ id: uid(), ...x }))
+      : [];
+  });
+  return base;
+}
+
+export function countHoldings(state) {
+  return CATEGORIES.reduce((a, c) => a + state.holdings[c.id].length, 0);
+}
+
+export function valuate(state, catId, item) {
+  return Calc.value(catId, item, { rates: state.settings });
+}
+
+/** Valued rows for one category: { item, v, cagr, gainPct }. */
+export function rowsFor(state, cat) {
+  return state.holdings[cat.id].map((item) => {
+    const v = valuate(state, cat.id, item);
+    const cagr = cat.cagr && cat.cagr(item) ? Calc.cagr(v.invested, v.current, Calc.yearsBetween(v.startDate)) : null;
+    return { item, v, cagr, gainPct: v.invested > 0 ? v.gain / v.invested : null };
+  });
+}
+
+export function sampleData() {
+  const y = (n) => { const d = new Date(); d.setFullYear(d.getFullYear() - n); return isoDate(d); };
+  const inDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDate(d); };
+  const s = emptyState();
+  s.settings = { goldRate: 13000, silverRate: 175, platinumRate: 4200, ratesUpdated: today() };
+  const add = (cat, items) => { s.holdings[cat] = items.map((x) => ({ id: uid(), ...x })); };
+  add('stocks', [
+    { name: 'HDFCBANK', exchange: 'NSE', qty: 120, avgPrice: 1480, currentPrice: 1925, sector: 'Banking', buyDate: y(3), broker: 'Zerodha' },
+    { name: 'INFY', exchange: 'NSE', qty: 80, avgPrice: 1620, currentPrice: 1540, sector: 'IT', buyDate: y(2), broker: 'Zerodha' },
+    { name: 'TATAMOTORS', exchange: 'NSE', qty: 200, avgPrice: 410, currentPrice: 720, sector: 'Auto', buyDate: y(4), broker: 'Groww' },
+    { name: 'ITC', exchange: 'BSE', qty: 300, avgPrice: 265, currentPrice: 418, sector: 'FMCG', buyDate: y(5), broker: 'Groww' },
+  ]);
+  add('mf', [
+    { scheme: 'Flexi Cap Fund – Direct Growth', amc: 'Sample AMC', fundType: 'Equity – Flexi / Multi cap', mode: 'SIP', invested: 360000, units: 5210.4, nav: 92.35, sipAmount: 10000, sipDay: 5, startDate: y(3) },
+    { scheme: 'Nifty 50 Index Fund – Direct', amc: 'Sample AMC', fundType: 'Index fund / ETF', mode: 'SIP + Lump sum', invested: 250000, units: 11420, nav: 26.1, sipAmount: 5000, sipDay: 10, startDate: y(2) },
+    { scheme: 'Tax Saver (ELSS) – Direct', amc: 'Sample AMC', fundType: 'ELSS (tax saver)', mode: 'Lump sum', invested: 150000, units: 1650, nav: 118.4, startDate: y(4) },
+  ]);
+  add('metals', [
+    { description: 'Wedding jewellery', metal: 'Gold', form: 'Jewellery', purity: '22K (916)', weight: 80, purchasePrice: 360000, purchaseDate: y(8), location: 'Bank locker' },
+    { description: 'SGB 2021-22 Series V', metal: 'Gold', form: 'Sovereign Gold Bond (SGB)', purity: 'Fine (24K / 999)', weight: 20, purchasePrice: 96000, purchaseDate: y(4), location: 'RBI Retail Direct' },
+    { description: 'Silver coins', metal: 'Silver', form: 'Coin / Bar', purity: 'Fine (24K / 999)', weight: 500, purchasePrice: 38000, purchaseDate: y(3) },
+  ]);
+  add('property', [
+    { name: '2BHK apartment', propType: 'Residential – Flat', location: 'Pune', purchasePrice: 6500000, otherCosts: 450000, marketValue: 9200000, loanOutstanding: 3100000, emi: 42000, rent: 22000, purchaseDate: y(6) },
+    { name: 'Residential plot', propType: 'Plot / Land', location: 'Hometown', purchasePrice: 1200000, otherCosts: 80000, marketValue: 2000000, purchaseDate: y(7) },
+  ]);
+  add('epf', [
+    { employer: 'Current employer', uan: '100XXXXXXX01', employeeShare: 520000, employerShare: 160000, interest: 185000, epsBalance: 125000, monthlyEmployee: 7200, monthlyEmployer: 2200, rate: 8.25, joinDate: y(5), asOn: today(), status: 'Active' },
+    { employer: 'Previous employer', uan: '100XXXXXXX01', employeeShare: 140000, employerShare: 43000, interest: 52000, epsBalance: 60000, rate: 8.25, joinDate: y(9), status: 'Previous employer – not transferred' },
+  ]);
+  add('others', [
+    { name: 'PPF account', type: 'PPF', institution: 'SBI', invested: 600000, currentValue: 812000, rate: 7.1, startDate: y(6), maturityDate: inDays(365 * 9), monthly: 12500 },
+    { name: 'NPS Tier I', type: 'NPS', institution: 'NSDL', invested: 300000, currentValue: 382000, startDate: y(4), monthly: 5000 },
+    { name: 'Bank FD', type: 'Fixed Deposit (FD)', institution: 'HDFC Bank', invested: 200000, rate: 7.25, startDate: y(1), maturityDate: inDays(45) },
+    { name: 'NSC VIII', type: 'NSC', institution: 'Post Office', invested: 100000, rate: 7.7, startDate: y(2), maturityDate: inDays(365 * 3) },
+    { name: 'Bitcoin', type: 'Crypto', institution: 'Exchange', invested: 50000, currentValue: 41000, startDate: y(1) },
+    { name: 'Emergency fund', type: 'Savings / Cash', institution: 'Savings a/c', invested: 300000, currentValue: 300000 },
+  ]);
+  return s;
+}
+
+// ------------------------------------------------------------------ context --
+
+const StoreContext = createContext(null);
+export const useStore = () => useContext(StoreContext);
+
+export function StoreProvider({ children }) {
+  const [state, setState] = useState(emptyState);
+  const [prefs, setPrefs] = useState({ theme: null });
+  const [ready, setReady] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const loaded = useRef(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [[, data], [, p]] = await AsyncStorage.multiGet([STORAGE_KEY, PREFS_KEY]);
+        if (data) setState(normalize(JSON.parse(data)));
+        if (p) setPrefs({ theme: null, ...JSON.parse(p) });
+      } catch (e) {
+        setSaveError('Could not read saved data: ' + e.message);
+      } finally {
+        loaded.current = true;
+        setReady(true);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!loaded.current) return;
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      .then(() => setSaveError(null))
+      .catch((e) => setSaveError('Could not save: ' + e.message));
+  }, [state]);
+
+  useEffect(() => {
+    if (!loaded.current) return;
+    AsyncStorage.setItem(PREFS_KEY, JSON.stringify(prefs)).catch(() => {});
+  }, [prefs]);
+
+  const saveItem = useCallback((catId, data, id) => {
+    setState((s) => {
+      const list = s.holdings[catId].slice();
+      const now = new Date().toISOString();
+      if (id) {
+        const idx = list.findIndex((x) => x.id === id);
+        if (idx < 0) return s;
+        list[idx] = { id, createdAt: list[idx].createdAt, ...data, updatedAt: now };
+      } else {
+        list.push({ id: uid(), createdAt: now, ...data });
+      }
+      return { ...s, holdings: { ...s.holdings, [catId]: list } };
+    });
+  }, []);
+
+  const patchItem = useCallback((catId, id, patch) => {
+    setState((s) => {
+      const list = s.holdings[catId].map((x) => {
+        if (x.id !== id) return x;
+        const next = { ...x, ...patch, updatedAt: new Date().toISOString() };
+        Object.keys(patch).forEach((k) => { if (patch[k] === undefined) delete next[k]; });
+        return next;
+      });
+      return { ...s, holdings: { ...s.holdings, [catId]: list } };
+    });
+  }, []);
+
+  const deleteItem = useCallback((catId, id) => {
+    setState((s) => ({ ...s, holdings: { ...s.holdings, [catId]: s.holdings[catId].filter((x) => x.id !== id) } }));
+  }, []);
+
+  const setRate = useCallback((key, value) => {
+    setState((s) => ({ ...s, settings: { ...s.settings, [key]: value, ratesUpdated: today() } }));
+  }, []);
+
+  const replaceAll = useCallback((next) => setState(normalize(next)), []);
+
+  const value = useMemo(() => ({
+    state, prefs, ready, saveError, setPrefs, saveItem, patchItem, deleteItem, setRate, replaceAll,
+  }), [state, prefs, ready, saveError, saveItem, patchItem, deleteItem, setRate, replaceAll]);
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+}

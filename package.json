@@ -1,11 +1,28 @@
 {
   "name": "investment-tracker",
   "version": "1.0.0",
-  "description": "Personal investment tracker for stocks, mutual funds, gold & silver, property, EPF and more. Runs entirely in the browser.",
-  "private": true,
-  "scripts": {
-    "start": "python3 -m http.server 8080",
-    "test": "node --test"
+  "main": "index.js",
+  "dependencies": {
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/datetimepicker": "9.2.1",
+    "expo": "~58.1.0",
+    "expo-document-picker": "~58.0.5",
+    "expo-file-system": "~58.0.15",
+    "expo-sharing": "~58.0.24",
+    "expo-status-bar": "~58.0.5",
+    "expo-system-ui": "~58.0.7",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-svg": "15.16.0"
   },
-  "license": "MIT"
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "test": "node --test",
+    "bundle:android": "expo export --platform android --output-dir dist",
+    "prebuild:android": "expo prebuild --platform android --clean --no-install"
+  },
+  "private": true,
+  "description": "Investment tracker for stocks, mutual funds, gold & silver, property, EPF and more (React Native / Expo, Android)."
 }

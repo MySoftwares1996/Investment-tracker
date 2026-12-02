@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Investment Tracker",
+    "slug": "investment-tracker",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#f5f6f3",
+      "dark": {
+        "image": "./assets/splash-icon.png",
+        "backgroundColor": "#111513"
+      }
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.investmenttracker.app"
+    },
+    "android": {
+      "package": "com.investmenttracker.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#1f6f5c",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "allowBackup": true,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "plugins": [
+      "expo-sharing",
+      "@react-native-community/datetimepicker",
+      "./plugins/withReleaseSigning"
+    ]
+  }
+}
