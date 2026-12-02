@@ -252,12 +252,15 @@ export default function HoldingForm({ target, onClose }) {
   const cat = target ? CATEGORIES.find((c) => c.id === target.catId) : null;
   const [draft, setDraft] = useState({});
   const [picker, setPicker] = useState(null);
+  const [showMore, setShowMore] = useState(false);
 
   useEffect(() => {
     if (!target || !cat) return;
     const existing = target.id ? state.holdings[cat.id].find((x) => x.id === target.id) : null;
     const base = existing ? { ...existing, ...(target.prefill || {}) } : { ...(DEFAULTS[cat.id] || {}), ...(target.prefill || {}) };
     setDraft(toDraft(cat, base));
+    // Start simple: only the essentials, unless this came from a screenshot or has purchase history.
+    setShowMore(!!target.import || (Array.isArray(base.lots) && base.lots.length > 0));
     // Only reset when a new target opens, not on every state change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
@@ -276,6 +279,11 @@ export default function HoldingForm({ target, onClose }) {
     if (f.key === 'avgPrice') return money(lotTotals.avgPrice, true);
     return undefined;
   };
+
+  const renderField = (f) => (f.type === 'lots'
+    ? <LotsEditor key={f.key} f={f} lots={draft.lots || []} onChange={(v) => set('lots', v)} />
+    : <Field key={f.key} f={f} value={draft[f.key]} onChange={(v) => set(f.key, v)} onOpenSelect={setPicker} locked={lockedValue(f)} />);
+  const moreFilled = cat.fields.filter((f) => f.more && (f.type === 'lots' ? (draft.lots || []).length > 0 : (draft[f.key] || '').trim() !== '')).length;
 
   const save = () => {
     const bad = incompleteLots(draft);
@@ -315,9 +323,17 @@ export default function HoldingForm({ target, onClose }) {
         </View>
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
           {target.import ? <ImportBanner info={target.import} /> : null}
-          {cat.fields.map((f) => (f.type === 'lots'
-            ? <LotsEditor key={f.key} f={f} lots={draft.lots || []} onChange={(v) => set('lots', v)} />
-            : <Field key={f.key} f={f} value={draft[f.key]} onChange={(v) => set(f.key, v)} onOpenSelect={setPicker} locked={lockedValue(f)} />))}
+          {cat.fields.filter((f) => !f.more).map(renderField)}
+          {cat.fields.some((f) => f.more) ? (
+            <Pressable onPress={() => setShowMore((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: showMore }}
+              accessibilityLabel={showMore ? 'Hide extra details' : 'Show more details'} style={[styles.moreBtn, { borderColor: t.line, backgroundColor: t.surface }]}>
+              <Text style={{ color: t.accent, fontWeight: '700', fontSize: 15, flex: 1 }}>
+                {showMore ? 'Fewer details' : 'More details'}{!showMore && moreFilled > 0 ? `  ·  ${moreFilled} filled` : ''}
+              </Text>
+              <Text style={{ color: t.accent, fontSize: 16 }}>{showMore ? '▴' : '▾'}</Text>
+            </Pressable>
+          ) : null}
+          {showMore ? cat.fields.filter((f) => f.more).map(renderField) : null}
         </ScrollView>
         {preview ? (
           <View style={[styles.preview, { backgroundColor: t.surface2, borderColor: t.line }]}>
@@ -353,6 +369,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1 },
   title: { fontSize: 18, fontWeight: '700', flex: 1, textAlign: 'center', marginHorizontal: 12, textTransform: 'capitalize' },
   field: { marginBottom: 14 },
+  moreBtn: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, marginBottom: 16 },
   label: { fontSize: 14, fontWeight: '600', marginBottom: 6 },
   input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, minHeight: 46 },
   selectBox: { flexDirection: 'row', alignItems: 'center' },

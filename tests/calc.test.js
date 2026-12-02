@@ -113,3 +113,21 @@ test('stock without lots still uses qty × avg', () => {
   assert.equal(v.current, 1300);
   assert.equal(v.xirr, null);
 });
+
+test('metals: value on net weight, falling back to gross, then to the old single weight', () => {
+  const rates = { goldRate: 10000 };
+  const base = { metal: 'Gold', purity: 'Fine (24K / 999)', purchasePrice: 50000 };
+  assert.equal(Calc.value('metals', { ...base, grossWeight: 12, netWeight: 10 }, { rates }).current, 100000);
+  assert.equal(Calc.value('metals', { ...base, grossWeight: 12 }, { rates }).current, 120000);
+  assert.equal(Calc.value('metals', { ...base, weight: 8 }, { rates }).current, 80000);
+});
+
+test('metals: purchase cost is optional (no cost means no gain, not a fake 100% gain)', () => {
+  const rates = { goldRate: 10000 };
+  const v = Calc.value('metals', { metal: 'Gold', purity: 'Fine (24K / 999)', netWeight: 10 }, { rates });
+  assert.equal(v.current, 100000);
+  assert.equal(v.invested, 100000);
+  assert.equal(v.gain, 0);
+  assert.equal(v.costKnown, false);
+  assert.equal(Calc.value('metals', { metal: 'Gold', netWeight: 10 }, { rates: {} }).current, 0);
+});

@@ -45,7 +45,7 @@ Details:
 | **Dashboard** | Net worth, allocation chart, gains, monthly cash flow (SIPs, EPF, EMIs, rent), maturities in the next 6 months, top gainers and losers | Sum of all tabs; property loans subtracted for net worth |
 | **Stocks** | Symbol, exchange, purchase history (qty, price, date of each buy) or just quantity and average price, sector, broker. Can be filled from a broker screenshot | Quantity × current price (update the price right on the card) |
 | **Mutual Funds** | Scheme, category, SIP / lump sum, units, monthly SIP, folio | Units × current NAV |
-| **Gold & Silver** | Jewellery, coins/bars, digital gold, SGBs, ETFs, for gold, silver and platinum | Weight × today's rate × purity (22K = 91.6%…), or a manual override |
+| **Gold & Silver** | Jewellery, coins/bars, digital gold, SGBs, ETFs, for gold, silver and platinum | Net weight × today's rate × purity (22K = 91.6%…), or a manual override. Gross weight and purchase cost are optional |
 | **Property** | Flats, houses, plots, land, commercial; stamp duty, loan, EMI, rent | Market value; net equity = value − loan |
 | **EPFO** | Each EPF account: your share (incl. VPF), employer share, interest, EPS, UAN | Your share + employer share + interest (EPS shown, not counted) |
 | **Others** | PPF, NPS, FD, RD, corporate FD, bonds, NSC, KVP, SSY, SCSS, Post Office schemes, REITs/InvITs, crypto, unlisted shares, ULIP/endowment, savings/cash, P2P, chit funds, loans given, gratuity, other | Your current value; FD / NSC / KVP / bonds can be **estimated** from rate and start date |

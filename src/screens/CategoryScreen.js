@@ -152,7 +152,7 @@ function RatesPanel() {
         <RateInput k="platinumRate" label="Platinum" />
       </Row>
       <Muted style={{ marginTop: 10, fontSize: 12 }}>
-        Value = weight × rate × purity (22K = 91.6%, 18K = 75%). For ETFs or funds, enter a current value override instead.
+        Value = net weight × rate × purity (22K = 91.6%, 18K = 75%). For ETFs or funds, enter a current value override instead.
       </Muted>
     </Card>
   );
@@ -196,21 +196,37 @@ export default function CategoryScreen({ cat, onOpenForm }) {
     <View>
       <Muted style={{ marginBottom: 12, fontSize: 14 }}>{cat.blurb}</Muted>
       {cat.id === 'metals' ? <RatesPanel /> : null}
-      <View style={styles.kpis}>
-        <Kpi label="Current value" value={tile(s.current)} sub={`${all.length} holding${all.length === 1 ? '' : 's'}`} />
-        <Kpi label="Gain / loss" value={pct(s.gainPct)} valueColor={toneColor(t, s.gain)} sub={tileSigned(s.gain)} subColor={toneColor(t, s.gain)} />
-        <Kpi label="Invested" value={tile(s.invested)} />
-        {cat.id === 'property' ? <Kpi label="Net equity" value={moneyShort(s.net)} sub={`after ${moneyShort(s.liability)} loans`} /> : null}
-      </View>
-      <Row style={{ marginTop: 8, marginBottom: 10, justifyContent: 'flex-end' }}>
-        <Button title="Export CSV" onPress={csv} disabled={!all.length} accessibilityLabel={`Export ${cat.label} as CSV`} />
-      </Row>
+      {all.length > 0 ? (
+        <Card>
+          <Row style={{ alignItems: 'flex-end' }}>
+            <View style={{ flex: 1 }}>
+              <Muted>Current value</Muted>
+              <Text style={{ color: t.text, fontSize: 28, fontWeight: '800' }}>{tile(s.current)}</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={{ color: toneColor(t, s.gain), fontSize: 18, fontWeight: '800' }}>{pct(s.gainPct)}</Text>
+              <Text style={{ color: toneColor(t, s.gain), fontSize: 13 }}>{tileSigned(s.gain)}</Text>
+            </View>
+          </Row>
+          <Muted style={{ marginTop: 8 }}>
+            Invested {tile(s.invested)} · {all.length} holding{all.length === 1 ? '' : 's'}
+            {cat.id === 'property' ? ` · Net equity ${moneyShort(s.net)}` : ''}
+          </Muted>
+        </Card>
+      ) : null}
+      {all.length > 0 ? (
+        <Row style={{ justifyContent: 'flex-end', marginBottom: 6 }}>
+          <Pressable onPress={csv} accessibilityRole="button" accessibilityLabel={`Export ${cat.label} as CSV`} hitSlop={8}>
+            <Text style={{ color: t.accent, fontWeight: '700', fontSize: 14 }}>Export CSV</Text>
+          </Pressable>
+        </Row>
+      ) : null}
       {cat.id === 'stocks' && all.length === 0 ? (
         <Muted style={{ marginBottom: 10, fontSize: 12 }}>
           Tip: tap + and choose Import from screenshot. Use a screenshot of a stock's "Holding details" page (scroll so the Breakdown list is visible). The values are read on your phone and checked against each other.
         </Muted>
       ) : null}
-      {all.length > 0 ? (
+      {all.length >= 5 ? (
         <>
           <TextInput
             value={query}

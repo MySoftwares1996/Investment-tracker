@@ -69,9 +69,9 @@ export function sampleData() {
     { scheme: 'Tax Saver (ELSS) – Direct', amc: 'Sample AMC', fundType: 'ELSS (tax saver)', mode: 'Lump sum', invested: 150000, units: 1650, nav: 118.4, startDate: y(4) },
   ]);
   add('metals', [
-    { description: 'Wedding jewellery', metal: 'Gold', form: 'Jewellery', purity: '22K (916)', weight: 80, purchasePrice: 360000, purchaseDate: y(8), location: 'Bank locker' },
-    { description: 'SGB 2021-22 Series V', metal: 'Gold', form: 'Sovereign Gold Bond (SGB)', purity: 'Fine (24K / 999)', weight: 20, purchasePrice: 96000, purchaseDate: y(4), location: 'RBI Retail Direct' },
-    { description: 'Silver coins', metal: 'Silver', form: 'Coin / Bar', purity: 'Fine (24K / 999)', weight: 500, purchasePrice: 38000, purchaseDate: y(3) },
+    { description: 'Wedding jewellery', metal: 'Gold', form: 'Jewellery', purity: '22K (916)', grossWeight: 86, netWeight: 80, purchasePrice: 360000, purchaseDate: y(8), location: 'Bank locker' },
+    { description: 'SGB 2021-22 Series V', metal: 'Gold', form: 'Sovereign Gold Bond (SGB)', purity: 'Fine (24K / 999)', netWeight: 20, purchasePrice: 96000, purchaseDate: y(4), location: 'RBI Retail Direct' },
+    { description: 'Silver coins', metal: 'Silver', form: 'Coin / Bar', purity: 'Fine (24K / 999)', netWeight: 500 },
   ]);
   add('property', [
     { name: '2BHK apartment', propType: 'Residential – Flat', location: 'Pune', purchasePrice: 6500000, otherCosts: 450000, marketValue: 9200000, loanOutstanding: 3100000, emi: 42000, rent: 22000, purchaseDate: y(6) },

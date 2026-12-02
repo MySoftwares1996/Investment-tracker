@@ -168,21 +168,25 @@ function metalRate(metal, rates) {
 }
 
 function metal(it, rates) {
-  const invested = num(it.purchasePrice);
-  let current = invested;
+  // Value is worked out on net (metal-only) weight. Older entries stored a single `weight`.
+  const grams = has(it.netWeight) ? num(it.netWeight) : has(it.weight) ? num(it.weight) : num(it.grossWeight);
+  let current = null;
   let fromRate = false;
   if (has(it.currentValue)) {
     current = num(it.currentValue);
   } else {
     const rate = metalRate(it.metal, rates);
-    const grams = num(it.weight);
     if (rate > 0 && grams > 0) {
       const factor = PURITY[it.purity] !== undefined ? PURITY[it.purity] : 1;
       current = grams * rate * factor;
       fromRate = true;
     }
   }
-  return result(invested, current, { startDate: it.purchaseDate || null, fromRate });
+  // Purchase cost is optional. Without it there is nothing to compare against, so gain is zero.
+  const costKnown = has(it.purchasePrice) && num(it.purchasePrice) > 0;
+  const invested = costKnown ? num(it.purchasePrice) : (current === null ? 0 : current);
+  if (current === null) current = invested;
+  return result(invested, current, { startDate: it.purchaseDate || null, fromRate, costKnown });
 }
 
 function property(it) {
