@@ -140,13 +140,19 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
               ))}
             </Group>
           </>
+        ) : all.length ? (
+          <Muted style={{ fontSize: 15, textAlign: 'center', paddingVertical: 40 }}>No matches for “{query}”.</Muted>
         ) : (
-          <Muted style={{ fontSize: 15, textAlign: 'center', paddingVertical: 40, lineHeight: 22 }}>
-            {all.length ? `No matches for “${query}”.` : `No ${cat.label.toLowerCase()} yet.\nTap + at the top to add one.`}
-          </Muted>
+          <>
+            <SectionLabel>Get started</SectionLabel>
+            <Group inset={56}>
+              <ListRow icon="plus" color={t[cat.colorKey]} title={`Add ${cat.singular}`} subtitle={`No ${cat.label.toLowerCase()} yet`} chevron onPress={onAdd} />
+              {cat.id === 'stocks' && onImport ? <ListRow icon="camera" color={t.accent} title="Import from a broker screenshot" subtitle="Read a Holding details page on this phone" chevron onPress={onImport} /> : null}
+            </Group>
+          </>
         )}
 
-        {cat.id === 'stocks' && onImport ? (
+        {cat.id === 'stocks' && onImport && all.length ? (
           <Pressable onPress={onImport} accessibilityRole="button" style={{ paddingVertical: 18 }}>
             <Text style={{ color: t.accent, fontWeight: '600', textAlign: 'center', fontSize: 16 }}>Import from a broker screenshot</Text>
           </Pressable>

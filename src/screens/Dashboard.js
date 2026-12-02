@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Calc from '../calc';
 import { CATEGORIES } from '../categories';
 import { useTheme } from '../theme';
 import { countHoldings, rowsFor, useStore } from '../store';
 import { fmtDate, money, moneyShort, pct, signed, today } from '../format';
-import { Button, CircleButton, Group, LargeTitle, ListRow, Muted, NavBar, SectionLabel } from '../components/ui';
+import { CircleButton, Group, LargeTitle, ListRow, Muted, NavBar, SectionLabel } from '../components/ui';
 
 /** Home: net worth and one list of everything you own. */
 export default function Home({ onOpenCat, onMenu, onAdd, onLoadSample, onRestore, onImport }) {
@@ -29,26 +29,7 @@ export default function Home({ onOpenCat, onMenu, onAdd, onLoadSample, onRestore
 
   const nav = <NavBar right={<><CircleButton label="Add" onPress={onAdd}>+</CircleButton><CircleButton label="Menu" onPress={onMenu}>⋯</CircleButton></>} />;
 
-  if (total === 0) {
-    return (
-      <View style={{ flex: 1 }}>
-        {nav}
-        <ScrollView contentContainerStyle={styles.emptyWrap}>
-          <Text style={[styles.emptyTitle, { color: t.text }]}>Everything you own, in one place</Text>
-          <Muted style={{ fontSize: 15, textAlign: 'center', marginBottom: 24, lineHeight: 22 }}>
-            Stocks, mutual funds, gold and silver, property, EPF and more. Saved on this phone only.
-          </Muted>
-          <Button title="Import a stock from a screenshot" variant="primary" onPress={onImport} style={styles.emptyBtn} />
-          <Button title="Add something by hand" onPress={onAdd} style={styles.emptyBtn} />
-          <Button title="Restore from a backup" onPress={onRestore} style={styles.emptyBtn} />
-          <Pressable onPress={onLoadSample} accessibilityRole="button" style={{ padding: 12 }}>
-            <Text style={{ color: t.accent, textAlign: 'center', fontWeight: '600' }}>Try it with sample data</Text>
-          </Pressable>
-        </ScrollView>
-      </View>
-    );
-  }
-
+  const empty = total === 0;
   const { perCat, all, soon } = data;
   return (
     <View style={{ flex: 1 }}>
@@ -59,6 +40,9 @@ export default function Home({ onOpenCat, onMenu, onAdd, onLoadSample, onRestore
         <View style={[styles.hero, { backgroundColor: t.accent }]}>
           <Text style={{ color: t.accentInk, opacity: 0.85, fontSize: 13 }}>Net worth</Text>
           <Text style={[styles.heroValue, { color: t.accentInk }]} accessibilityLabel={`Net worth ${money(all.net)}`}>{moneyShort(all.net)}</Text>
+          {empty ? (
+            <Text style={{ color: t.accentInk, opacity: 0.9, fontSize: 14, marginTop: 2 }}>Add your first holding to see it grow here.</Text>
+          ) : null}
           {all.invested > 0 ? (
             <View style={styles.heroPill}>
               <Text style={{ color: t.accentInk, fontSize: 12.5, fontWeight: '700' }}>
@@ -67,6 +51,18 @@ export default function Home({ onOpenCat, onMenu, onAdd, onLoadSample, onRestore
             </View>
           ) : null}
         </View>
+
+        {empty ? (
+          <>
+            <SectionLabel>Get started</SectionLabel>
+            <Group inset={56}>
+              <ListRow icon="camera" color={t.accent} title="Import a stock from a screenshot" subtitle="Read your broker's Holding details page" chevron onPress={onImport} />
+              <ListRow icon="plus" color={t.c1} title="Add something by hand" subtitle="Stocks, funds, gold, property, EPF and more" chevron onPress={onAdd} />
+              <ListRow icon="restore" color={t.c5} title="Restore from a backup" chevron onPress={onRestore} />
+              <ListRow icon="dashboard" color={t.c6} title="Try it with sample data" subtitle="See how the app looks when it has data" chevron onPress={onLoadSample} />
+            </Group>
+          </>
+        ) : null}
 
         <SectionLabel>Assets</SectionLabel>
         <Group inset={56}>
@@ -107,7 +103,4 @@ const styles = StyleSheet.create({
   hero: { borderRadius: 22, padding: 18, shadowColor: '#1f8f6a', shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 5 },
   heroValue: { fontSize: 44, fontWeight: '800', letterSpacing: -1.2, marginVertical: 2 },
   heroPill: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, marginTop: 4 },
-  emptyWrap: { flexGrow: 1, justifyContent: 'center', padding: 24 },
-  emptyTitle: { fontSize: 26, fontWeight: '800', textAlign: 'center', marginBottom: 12 },
-  emptyBtn: { marginBottom: 10 },
 });

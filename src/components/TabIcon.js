@@ -61,6 +61,18 @@ export default function TabIcon({ name, color, size = 24 }) {
         </>
       );
       break;
+    case 'plus':
+      body = <Path d="M12 5v14M5 12h14" {...line} />;
+      break;
+    case 'restore': // arrow into a tray
+      body = (
+        <>
+          <Path d="M12 3v12" {...line} />
+          <Path d="M7 10l5 5 5-5" {...line} />
+          <Path d="M4 19h16" {...line} />
+        </>
+      );
+      break;
     case 'camera':
       body = (
         <>
