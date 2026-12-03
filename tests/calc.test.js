@@ -131,3 +131,12 @@ test('metals: purchase cost is optional (no cost means no gain, not a fake 100% 
   assert.equal(v.costKnown, false);
   assert.equal(Calc.value('metals', { metal: 'Gold', netWeight: 10 }, { rates: {} }).current, 0);
 });
+
+test('fund invested uses the exact purchase total when it only differs from the rounded page figure by rounding', () => {
+  const lots = [689.97, 690.97, 1024.95, 1249.94, 999.95, 999.95, 999.95].map((amount) => ({ amount }));
+  const v = Calc.value('mf', { scheme: 'F', invested: 6656, units: 55.048, nav: 127.03, lots }, {});
+  assert.equal(v.invested, 6655.68);
+  // a figure that disagrees by more than rounding is kept as entered
+  const w = Calc.value('mf', { scheme: 'F', invested: 7000, units: 55.048, nav: 127.03, lots }, {});
+  assert.equal(w.invested, 7000);
+});

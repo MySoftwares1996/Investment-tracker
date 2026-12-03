@@ -119,7 +119,7 @@ export default function DetailScreen({ cat, id, back, onBack, onEdit, onDuplicat
           <>
             <SectionLabel>Details</SectionLabel>
             <Group>
-              {details.map((f) => <ListRow key={f.key} title={f.label.replace(/ \(₹\)$/, '')} value={formatField(f, item[f.key])} />)}
+              {details.map((f) => <ListRow key={f.key} title={f.label.replace(/ \(₹\)$/, '')} value={cat.id === 'mf' && f.key === 'invested' ? money(v.invested, true) : formatField(f, item[f.key])} />)}
               {liveDay ? <ListRow title="Live quote date" value={fmtDate(liveDay)} /> : null}
             </Group>
           </>

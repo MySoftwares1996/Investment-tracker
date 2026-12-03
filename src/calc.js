@@ -169,7 +169,12 @@ function fundLots(it) {
 
 function mutualFund(it, today) {
   const lots = fundLots(it);
-  const invested = has(it.invested) ? num(it.invested) : lots.reduce((a, l) => a + l.amount, 0);
+  // Broker pages round the invested amount to whole rupees while each purchase has paise. When the purchases
+  // agree with the saved figure to within that rounding, their exact total is the true invested amount.
+  const lotsSum = round2(lots.reduce((a, l) => a + l.amount, 0));
+  const invested = has(it.invested)
+    ? (lots.length && Math.abs(lotsSum - num(it.invested)) <= 1.01 ? lotsSum : num(it.invested))
+    : lotsSum;
   let units = has(it.units) ? num(it.units) : null;
   if (units === null && lots.length && lots.every((l) => l.units !== null)) units = lots.reduce((a, l) => a + l.units, 0);
   const current = has(it.nav) && units !== null ? units * num(it.nav) : invested;
