@@ -106,12 +106,17 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
 
   if (which.includes('metals') && (state.holdings.metals || []).length) {
     try {
-      const r = await M.metalRates({ fetchFn });
+      const adj = {};
+      [['gold', 'goldAdjust'], ['silver', 'silverAdjust'], ['platinum', 'platinumAdjust']].forEach(([m, k]) => {
+        const v = state.settings && state.settings[k];
+        if (v !== '' && v !== undefined && v !== null && Number.isFinite(Number(v))) adj[m] = Number(v);
+      });
+      const r = await M.metalRates({ fetchFn, adjustPct: { ...M.DEFAULT_ADJUST, ...adj } });
       const s = {};
       [['gold', 'goldRate'], ['silver', 'silverRate'], ['platinum', 'platinumRate']].forEach(([m, key]) => {
         if (r[m] && r[m].perGram > 0) { s[key] = r[m].perGram; updated += 1; } else failed.push({ name: m[0].toUpperCase() + m.slice(1), why: (r[m] && r[m].error) || 'no rate' });
       });
-      if (Object.keys(s).length) settings = s;
+      if (Object.keys(s).length) { s.ratesSource = [...new Set(['gold', 'silver', 'platinum'].map((m) => r[m] && r[m].source).filter(Boolean))].join(' + '); settings = s; }
     } catch (e) { failed.push({ name: 'Gold / silver rates', why: e.message }); }
   }
 

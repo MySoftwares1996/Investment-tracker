@@ -255,3 +255,21 @@ test('refresh saves the previous close / NAV for "today", flags what failed, and
   assert.equal(next.holdings.stocks[1].priceIssue, true);
   assert.equal(next.settings.pricesUpdated, '2026-12-03T09:20:00.000Z');
 });
+
+test('metal refresh uses the India premium from settings and records the source', async () => {
+  const { refreshPrices } = require('../src/refresh');
+  const fetchFn = async (url) => {
+    const ok = (b) => reply(b);
+    if (/gold-api\.com\/price\/XAU/.test(url)) return ok({ price: 4000 });
+    if (/gold-api\.com\/price\/XAG/.test(url)) return ok({ price: 50 });
+    if (/gold-api\.com\/price\/XPT/.test(url)) return ok({ price: 1500 });
+    if (/INR%3DX/.test(url)) return ok({ chart: { result: [{ meta: { regularMarketPrice: 90 } }] } });
+    return reply({}, false);
+  };
+  const base = { holdings: { stocks: [], mf: [], metals: [{ id: 'm', metal: 'Gold' }] }, settings: { goldAdjust: 0 } };
+  const a = await refreshPrices(base, { which: ['metals'], fetchFn });
+  const b = await refreshPrices({ ...base, settings: { goldAdjust: 10 } }, { which: ['metals'], fetchFn });
+  assert.ok(a.settings.goldRate > 0);
+  assert.ok(Math.abs(b.settings.goldRate / a.settings.goldRate - 1.1) < 0.001);
+  assert.match(a.settings.ratesSource, /gold-api/);
+});

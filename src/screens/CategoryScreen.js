@@ -23,7 +23,7 @@ export function subtitle(cat, item) {
     .join(' · ');
 }
 
-function RateInput({ k, label }) {
+function RateInput({ k, label, ph }) {
   const t = useTheme();
   const { state, setRate } = useStore();
   const saved = state.settings[k];
@@ -42,9 +42,9 @@ function RateInput({ k, label }) {
           setRate(k, v === '' ? '' : Calc.num(v));
         }}
         keyboardType="decimal-pad"
-        placeholder="₹ / gram"
+        placeholder={ph || '₹ / gram'}
         placeholderTextColor={t.muted}
-        accessibilityLabel={`${label} rate per gram`}
+        accessibilityLabel={ph ? `${label} India premium` : `${label} rate per gram`}
         style={[styles.rateInput, { color: t.text, backgroundColor: t.bg }]}
       />
     </View>
@@ -54,7 +54,8 @@ function RateInput({ k, label }) {
 /** Gold, silver and platinum are valued from today's rates; collapsed to one line until tapped. */
 function RatesPanel() {
   const t = useTheme();
-  const { state } = useStore();
+  const { state, refresh } = useStore();
+  const [busy, setBusy] = useState(null);
   const s = state.settings;
   const [open, setOpen] = useState(!(Calc.num(s.goldRate) > 0 || Calc.num(s.silverRate) > 0));
   const summary = [['Gold', s.goldRate], ['Silver', s.silverRate], ['Platinum', s.platinumRate]]
@@ -65,6 +66,7 @@ function RatesPanel() {
         <View style={{ flex: 1 }}>
           <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Today's rates (per gram)</Text>
           <Muted>{summary || 'Not set. Values show at cost until you add rates'}</Muted>
+          {s.ratesSource ? <Muted style={{ fontSize: 12 }}>Live from {s.ratesSource}{s.pricesUpdated ? `, ${fmtTime(s.pricesUpdated)}` : ''}</Muted> : null}
         </View>
         <Text style={{ color: t.accent, fontSize: 16 }}>{open ? 'Done' : 'Edit'}</Text>
       </Pressable>
@@ -74,6 +76,16 @@ function RatesPanel() {
             <RateInput k="goldRate" label="Gold 24K" />
             <RateInput k="silverRate" label="Silver 999" />
             <RateInput k="platinumRate" label="Platinum" />
+          </View>
+          <Pressable onPress={() => refreshWithAlert(refresh, ['metals'], setBusy)} disabled={!!busy} accessibilityRole="button" accessibilityLabel="Get live rates"
+            style={{ marginTop: 10, paddingVertical: 10, borderRadius: 12, backgroundColor: t.accentSoft, alignItems: 'center' }}>
+            <Text style={{ color: t.accent, fontSize: 15, fontWeight: '700' }}>{busy || 'Get live rates now'}</Text>
+          </Pressable>
+          <Muted style={{ marginTop: 10, marginBottom: 2, fontSize: 12 }}>India premium over the world price (duty, GST). Change it if live rates differ from your jeweller</Muted>
+          <View style={{ flexDirection: 'row', marginHorizontal: -4 }}>
+            <RateInput k="goldAdjust" label="Gold %" ph="6" />
+            <RateInput k="silverAdjust" label="Silver %" ph="6" />
+            <RateInput k="platinumAdjust" label="Platinum %" ph="0" />
           </View>
           <Muted style={{ marginTop: 8, fontSize: 12 }}>Value = net weight × rate × purity (22K = 91.6%, 18K = 75%).</Muted>
         </View>
