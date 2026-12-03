@@ -50,8 +50,13 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
         };
         // A bare ticker on a stock whose Exchange is BSE is the BSE listing (SHRAITECH -> SHRAITECH.BO).
         const bse = (sym) => (it.exchange === 'BSE' && !/\.(NS|BO)$/i.test(String(sym).trim()) ? `${String(sym).trim().toUpperCase().replace(/\s+/g, '')}.BO` : sym);
-        const first = it.symbol ? bse(it.symbol) : M.toSymbol(it.name);
-        if (first) { try { await tryQuote(first); } catch (e) { if (it.symbol && !rejected) throw e; } }
+        // The Price symbol may list several candidates ("543976.BO, SHRAAITECH.BO"); the first that answers is used.
+        const candidates = it.symbol ? String(it.symbol).split(/[\s,;]+/).filter(Boolean).map(bse) : [M.toSymbol(it.name)].filter(Boolean);
+        let firstError = null;
+        for (const c of candidates) {
+          try { await tryQuote(c); if (chosen) break; } catch (e) { firstError = firstError || e; }
+        }
+        if (!chosen && it.symbol && !rejected) throw firstError || new Error('no price');
         if (!chosen && !it.symbol) {
           for (const c of await M.findStocks(it.name, fetchFn)) { await tryQuote(c.symbol); if (chosen) break; }
         }

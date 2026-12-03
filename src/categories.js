@@ -20,7 +20,7 @@ const CATEGORIES = [
     blurb: 'Equity shares held in your demat accounts.',
     fields: [
       { key: 'name', label: 'Company / symbol', short: 'Stock', type: 'text', required: true, card: true, placeholder: 'e.g. RELIANCE' },
-      { key: 'symbol', label: 'Price symbol', type: 'text', placeholder: 'NSE ticker for live price, e.g. INFY' },
+      { key: 'symbol', label: 'Price symbol', type: 'text', placeholder: 'e.g. INFY, or 543976.BO', hint: 'NSE ticker, or the 6-digit BSE code with .BO. You can list several separated by commas' },
       { key: 'priceMode', label: 'Live price', type: 'select', options: ['Automatic', 'Manual only'], hint: 'Choose Manual only if the free feed shows a wrong price for this stock' },
       { key: 'exchange', more: true, label: 'Exchange', type: 'select', options: ['NSE', 'BSE', 'NASDAQ', 'NYSE', 'Other'], card: true },
       { key: 'qty', label: 'Quantity', short: 'Qty', type: 'number', required: true, card: true, step: 'any' },

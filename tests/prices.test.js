@@ -203,3 +203,19 @@ test('a 404 for a typed symbol says what to try', async () => {
   assert.equal(res.updated, 0);
   assert.match(res.failed[0].why, /6-digit BSE code|answered 500/);
 });
+
+test('BSE own price service is used when Yahoo has no quote for a 6-digit BSE code', async () => {
+  const net = fakeNet([[/api\.bseindia\.com.*scripcode=543976/, { CurrRate: { LTP: '18.57' } }]]);
+  const q = await M.stockQuote('543976.BO', net);
+  assert.equal(q.price, 18.57);
+  assert.equal(q.symbol, '543976.BO');
+  await assert.rejects(() => M.stockQuote('ABC.BO', fakeNet([])));
+});
+
+test('a list of candidate symbols is tried in order', async () => {
+  const net = fakeNet([[/chart\/SHRAAITECH\.BO/, yq(18.57)]]);
+  const state = { settings: {}, holdings: { stocks: [{ id: 's', name: 'Shradha AI Tech.', symbol: '543976.BO, SHRAAITECH.BO', currentPrice: 18.57 }], mf: [], metals: [] } };
+  const res = await refreshPrices(state, { fetchFn: net });
+  assert.equal(res.failed.length, 0);
+  assert.equal(applyRefresh(state, res).holdings.stocks[0].symbol, 'SHRAAITECH.BO');
+});

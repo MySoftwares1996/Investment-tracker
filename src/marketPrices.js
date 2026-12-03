@@ -119,16 +119,33 @@ function toSymbol(text) {
   return /^\d{6}$/.test(s) ? `${s}.BO` : `${s}.NS`;
 }
 
+/** BSE's own price service, for a stock Yahoo does not carry. Needs the 6-digit scrip code. */
+async function bseQuote(code, fetchFn) {
+  const getJson = makeGet(fetchFn);
+  const body = await getJson(`https://api.bseindia.com/BseIndiaAPI/api/getScripHeaderData?Debtflag=&scripcode=${encodeURIComponent(code)}&seriesid=`,
+    { Referer: 'https://www.bseindia.com/', Origin: 'https://www.bseindia.com', 'User-Agent': UA });
+  const cand = [body && body.CurrRate && body.CurrRate.LTP, body && body.Header && body.Header.LTP, body && body.LTP, body && body.CurrRate && body.CurrRate.Price];
+  const price = cand.map((x) => Number(String(x == null ? '' : x).replace(/,/g, ''))).find((n) => n > 0);
+  if (!(price > 0)) throw new Error(`no BSE price for ${code}`);
+  return { symbol: `${code}.BO`, price, time: null, changePct: null, source: 'BSE' };
+}
+
 async function stockQuote(symbolOrTicker, fetchFn) {
   const symbol = toSymbol(symbolOrTicker);
   if (!symbol) throw new Error('no symbol');
-  const body = await makeYahoo(makeGet(fetchFn))(`/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=1d`);
-  const meta = body && body.chart && body.chart.result && body.chart.result[0] && body.chart.result[0].meta;
-  const price = Number(meta && meta.regularMarketPrice);
-  if (!(price > 0)) throw new Error(`no price for ${symbol}`);
-  const prev = Number(meta.chartPreviousClose ?? meta.previousClose);
-  const at = Number(meta.regularMarketTime);
-  return { symbol, price, time: at > 0 ? new Date(at * 1000).toISOString() : null, changePct: prev > 0 ? round2(((price - prev) / prev) * 100) : null };
+  try {
+    const body = await makeYahoo(makeGet(fetchFn))(`/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=1d`);
+    const meta = body && body.chart && body.chart.result && body.chart.result[0] && body.chart.result[0].meta;
+    const price = Number(meta && meta.regularMarketPrice);
+    if (!(price > 0)) throw new Error(`no price for ${symbol}`);
+    const prev = Number(meta.chartPreviousClose ?? meta.previousClose);
+    const at = Number(meta.regularMarketTime);
+    return { symbol, price, time: at > 0 ? new Date(at * 1000).toISOString() : null, changePct: prev > 0 ? round2(((price - prev) / prev) * 100) : null };
+  } catch (e) {
+    const m = /^(\d{6})\.BO$/.exec(symbol);
+    if (!m) throw e;
+    try { return await bseQuote(m[1], fetchFn); } catch (e2) { throw e; }
+  }
 }
 
 /** Ways a broker's name may be searched: "Eternal (Zomato)" -> "Eternal", "Zomato", the whole name. */
@@ -204,4 +221,4 @@ async function metalRates({ adjustPct = DEFAULT_ADJUST, fetchFn } = {}) {
   return out;
 }
 
-module.exports = { METALS, DEFAULT_ADJUST, fundScore, bestFund, rankFunds, findFund, findFunds, fundNav, toSymbol, stockQuote, findStock, findStocks, stockQueries, metalRates };
+module.exports = { METALS, DEFAULT_ADJUST, fundScore, bestFund, rankFunds, findFund, findFunds, fundNav, toSymbol, stockQuote, bseQuote, findStock, findStocks, stockQueries, metalRates };
