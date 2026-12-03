@@ -145,6 +145,9 @@ export function StoreProvider({ children }) {
         if (idx < 0) return s;
         const kept = {};
         LINK_KEYS.forEach((k) => { if (list[idx][k] !== undefined) kept[k] = list[idx][k]; });   // symbol / scheme code survive an edit
+        const old = list[idx];
+        const priceTouched = (data.currentPrice !== undefined && Number(data.currentPrice) !== Number(old.currentPrice)) || (data.nav !== undefined && Number(data.nav) !== Number(old.nav));
+        if (priceTouched) { delete kept.prevPrice; delete kept.prevNav; delete kept.priceDate; delete kept.navDate; }   // typed by hand: no longer a live quote
         if (data.symbol !== undefined && String(data.symbol).trim() !== String(list[idx].symbol || '').trim()) delete kept.symbolAuto;   // a ticker typed in the form is trusted
         list[idx] = { id, createdAt: list[idx].createdAt, ...kept, ...data, updatedAt: now };
       } else {
@@ -159,6 +162,7 @@ export function StoreProvider({ children }) {
       const list = s.holdings[catId].map((x) => {
         if (x.id !== id) return x;
         const next = { ...x, ...patch, updatedAt: new Date().toISOString() };
+        if ('currentPrice' in patch || 'nav' in patch) { delete next.prevPrice; delete next.prevNav; delete next.priceDate; delete next.navDate; }   // a hand-entered price is not a live quote
         Object.keys(patch).forEach((k) => { if (patch[k] === undefined) delete next[k]; });
         return next;
       });

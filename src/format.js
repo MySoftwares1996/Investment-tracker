@@ -64,4 +64,12 @@ function isoDate(d = new Date()) {
 
 const today = () => isoDate(new Date());
 
-module.exports = { groupIN, money, moneyShort, number, pct, signed, fmtDate, isoDate, today };
+/** "9:20 am" from an ISO timestamp, or '' when it cannot be read. */
+function fmtTime(iso) {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return '';
+  const h = d.getHours();
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+module.exports = { fmtTime, groupIN, money, moneyShort, number, pct, signed, fmtDate, isoDate, today };

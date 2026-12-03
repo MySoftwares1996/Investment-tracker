@@ -122,6 +122,8 @@ With updates off and no refresh tapped, the app makes no network requests.
 
 ## Live prices
 
+Prices refresh by themselves when the app opens or comes back, at most once an hour, without popups. Pull down on a list or Home to refresh by hand. The line under each list says when it last updated. A dot in front of each stock or fund shows where its price came from: green = a live quote from the last few days, grey = a price you typed, amber = old. Home shows today's change for holdings with a live quote and a previous close. If a refresh cannot price a holding, its form shows the *Price symbol* (or *AMFI scheme code*) fields so you can fix it; otherwise they stay hidden.
+
 - **Funds**: the scheme is found once from its name (Direct and Growth preferred; "Mid Cap" is never matched to "Large Cap"), the
   scheme code is remembered, and the NAV is the latest published by AMFI (updated once per working day, evening).
 - **Stocks**: NSE ticker + `.NS` (or a six-digit BSE code + `.BO`); names without a ticker are searched once and the symbol remembered.

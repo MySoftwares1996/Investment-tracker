@@ -239,6 +239,7 @@ function LotsEditor({ f, lots, onChange, fund }) {
 function ImportBanner({ info }) {
   const t = useTheme();
   const [showRaw, setShowRaw] = useState(false);
+  const [showChecks, setShowChecks] = useState(false);
   const failed = info.checks.filter((c) => !c.ok);
   const passed = info.checks.filter((c) => c.ok);
   const verified = info.confidence === 'verified';
@@ -246,7 +247,7 @@ function ImportBanner({ info }) {
   const failedText = new Set(failed.map((c) => c.text));
   const notes = info.warnings.filter((w) => !failedText.has(w));
   const headline = verified
-    ? `✓ All ${passed.length} accuracy checks passed`
+    ? '✓ Read and checked. Everything adds up'
     : failed.length
       ? `⚠ ${failed.length} of ${info.checks.length} accuracy checks failed. Compare with your screenshot`
       : '⚠ Too few figures to cross-check. Compare with your screenshot';
@@ -258,7 +259,12 @@ function ImportBanner({ info }) {
       <Text style={{ color, fontWeight: '700', marginTop: 4 }}>{headline}</Text>
       {failed.map((c) => <Text key={c.id} style={{ color: t.warn, fontSize: 13, marginTop: 4 }}>⚠ {c.text}</Text>)}
       {notes.map((w, i) => <Text key={i} style={{ color: t.muted, fontSize: 13, marginTop: 4 }}>• {w}</Text>)}
-      {passed.map((c) => <Text key={c.id} style={{ color: t.muted, fontSize: 12, marginTop: 3 }}>✓ {c.text}</Text>)}
+      {passed.length ? (
+        <Pressable onPress={() => setShowChecks((v) => !v)} accessibilityRole="button" style={{ marginTop: 6 }}>
+          <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>{showChecks ? 'Hide' : 'See'} what was checked ({passed.length}) ▾</Text>
+        </Pressable>
+      ) : null}
+      {showChecks ? passed.map((c) => <Text key={c.id} style={{ color: t.muted, fontSize: 12, marginTop: 3 }}>✓ {c.text}</Text>) : null}
       {info.rows && info.rows.length ? (
         <Pressable onPress={() => setShowRaw((v) => !v)} accessibilityRole="button" style={{ marginTop: 8 }}>
           <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>{showRaw ? 'Hide' : 'Show'} text the phone read ▾</Text>
@@ -270,7 +276,7 @@ function ImportBanner({ info }) {
         </View>
       ) : null}
       <Text style={{ color: t.muted, fontSize: 12, marginTop: 8 }}>
-        Review the values below, then tap Save.{info.total > 1 ? ' Cancel skips to the next screenshot.' : ''}
+        {verified ? 'Tap Save to add it.' : 'Review the values below, then tap Save.'}{info.total > 1 ? ' Cancel skips to the next screenshot.' : ''}
       </Text>
     </View>
   );
@@ -361,7 +367,7 @@ export default function HoldingForm({ target, onClose }) {
         </View>
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 28 }} keyboardShouldPersistTaps="handled">
           {target.import ? <ImportBanner info={target.import} /> : null}
-          {renderGroup(cat.fields.filter((f) => !f.more))}
+          {renderGroup(cat.fields.filter((f) => !f.more && (!f.showWhen || f.showWhen(target.id ? state.holdings[cat.id].find((x) => x.id === target.id) || {} : {}))))}
           {moreFields.length ? (
             <View style={{ marginTop: 16 }}>
               {renderGroup(moreFields.filter((f) => f.type !== 'lots'))}

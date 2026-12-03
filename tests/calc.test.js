@@ -140,3 +140,16 @@ test('fund invested uses the exact purchase total when it only differs from the 
   const w = Calc.value('mf', { scheme: 'F', invested: 7000, units: 55.048, nav: 127.03, lots }, {});
   assert.equal(w.invested, 7000);
 });
+
+test("today's change comes from the previous close or NAV saved with a recent live quote", () => {
+  const st = Calc.value('stocks', { name: 'X', qty: 10, avgPrice: 100, currentPrice: 110, prevPrice: 108, priceDate: '2026-12-02' }, { today: '2026-12-03' });
+  assert.equal(st.dayChange, 20);
+  const mf = Calc.value('mf', { scheme: 'F', invested: 1000, units: 50, nav: 22, prevNav: 21.5, navDate: '2026-12-02' }, { today: '2026-12-03' });
+  assert.equal(mf.dayChange, 25);
+  // an old quote, or a price typed by hand (no quote date), has no "today"
+  assert.equal(Calc.value('stocks', { name: 'X', qty: 10, avgPrice: 100, currentPrice: 110, prevPrice: 108, priceDate: '2026-11-01' }, { today: '2026-12-03' }).dayChange, null);
+  assert.equal(Calc.value('stocks', { name: 'X', qty: 10, avgPrice: 100, currentPrice: 110 }, { today: '2026-12-03' }).dayChange, null);
+  const s = Calc.summarize([st, mf, Calc.value('property', { name: 'P', purchasePrice: 100, marketValue: 120 }, {})]);
+  assert.equal(s.day, 45);
+  assert.equal(s.dayHoldings, 2);
+});

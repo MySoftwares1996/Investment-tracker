@@ -14,14 +14,18 @@ const OTHER_TYPES = [
 /** Types funded by repeated contributions, where a simple CAGR would understate returns. */
 const CONTRIBUTORY = ['PPF', 'NPS', 'Recurring Deposit (RD)', 'Sukanya Samriddhi (SSY)', 'ULIP / Endowment policy', 'Savings / Cash', 'Chit fund', 'Gratuity'];
 
+/** The price-source fields stay out of the form until a refresh needs help, or you have already set them. */
+const needsPriceHelp = (it) => !!(it && (it.priceIssue || it.priceMode === 'Manual only' || (it.symbol && !it.symbolAuto)));
+const fundNeedsHelp = (it) => !!(it && (it.priceIssue || it.schemeCode));
+
 const CATEGORIES = [
   {
     id: 'stocks', label: 'Stocks', tab: 'Stocks', icon: 'stocks', singular: 'stock', titleKey: 'name', colorKey: 'c1', cagr: () => true,
     blurb: 'Equity shares held in your demat accounts.',
     fields: [
       { key: 'name', label: 'Company / symbol', short: 'Stock', type: 'text', required: true, card: true, placeholder: 'e.g. RELIANCE' },
-      { key: 'symbol', label: 'Price symbol', type: 'text', placeholder: 'e.g. INFY, or 543976.BO', hint: 'NSE ticker, or the 6-digit BSE code with .BO. You can list several separated by commas' },
-      { key: 'priceMode', label: 'Live price', type: 'select', options: ['Automatic', 'Manual only'], hint: 'Choose Manual only if the free feed shows a wrong price for this stock' },
+      { key: 'symbol', label: 'Price symbol', type: 'text', showWhen: needsPriceHelp, placeholder: 'e.g. INFY, or 543976.BO', hint: 'NSE ticker, or the 6-digit BSE code with .BO. You can list several separated by commas' },
+      { key: 'priceMode', label: 'Live price', type: 'select', showWhen: needsPriceHelp, options: ['Automatic', 'Manual only'], hint: 'Choose Manual only if the free feed shows a wrong price for this stock' },
       { key: 'exchange', more: true, label: 'Exchange', type: 'select', options: ['NSE', 'BSE', 'NASDAQ', 'NYSE', 'Other'], card: true },
       { key: 'qty', label: 'Quantity', short: 'Qty', type: 'number', required: true, card: true, step: 'any' },
       { key: 'avgPrice', label: 'Avg. buy price (₹)', short: 'Avg price', type: 'number', required: true, card: true, money: true, step: 'any' },
@@ -38,7 +42,7 @@ const CATEGORIES = [
     blurb: 'SIP and lump-sum mutual fund investments.',
     fields: [
       { key: 'scheme', label: 'Scheme name', short: 'Scheme', type: 'text', required: true, card: true, placeholder: 'e.g. Parag Parikh Flexi Cap – Direct Growth' },
-      { key: 'schemeCode', label: 'AMFI scheme code', type: 'text', placeholder: 'Optional, for live NAV (from mfapi.in)' },
+      { key: 'schemeCode', label: 'AMFI scheme code', type: 'text', showWhen: fundNeedsHelp, placeholder: 'Optional, for live NAV (from mfapi.in)' },
       { key: 'amc', more: true, label: 'AMC', type: 'text' },
       { key: 'fundType', more: true, label: 'Category', type: 'select', card: true, options: ['Equity – Large cap', 'Equity – Mid cap', 'Equity – Small cap', 'Equity – Flexi / Multi cap', 'ELSS (tax saver)', 'Index fund / ETF', 'Hybrid', 'Debt', 'Liquid / Overnight', 'International', 'Other'] },
       { key: 'mode', more: true, label: 'Mode', type: 'select', options: ['SIP', 'Lump sum', 'SIP + Lump sum'], card: true },

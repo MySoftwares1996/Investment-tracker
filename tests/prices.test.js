@@ -239,3 +239,19 @@ test('the plan type follows the held name: no "Direct" means the Regular plan', 
   assert.equal(h.nav, 22.18);
   assert.equal(h.schemeCode, '2');
 });
+
+test('refresh saves the previous close / NAV for "today", flags what failed, and a hand-entered price clears them', async () => {
+  const meta = (price, prev) => ({ chart: { result: [{ meta: { regularMarketPrice: price, chartPreviousClose: prev, regularMarketTime: 1764720000 } }] } });
+  const net = fakeNet([
+    [/chart\/ITC\.NS/, meta(420, 410)],
+    [/mf\/search/, [{ schemeCode: 5, schemeName: 'Flexi Cap Fund - Direct Plan - Growth' }]],
+    [/mf\/5$/, { meta: {}, data: [{ date: '02-12-2026', nav: '55' }, { date: '01-12-2026', nav: '54' }] }],
+  ]);
+  const state = { settings: {}, holdings: { stocks: [{ id: 'a', name: 'ITC' }, { id: 'z', name: 'ZZZ', symbol: 'ZZZ.NS' }], mf: [{ id: 'f', scheme: 'Flexi Cap Fund - Direct Growth', nav: 50 }], metals: [] } };
+  const res = await refreshPrices(state, { fetchFn: net, today: '2026-12-03' });
+  const next = applyRefresh(state, res, '2026-12-03T09:20:00.000Z');
+  assert.equal(next.holdings.stocks[0].prevPrice, 410);
+  assert.equal(next.holdings.mf[0].prevNav, 54);
+  assert.equal(next.holdings.stocks[1].priceIssue, true);
+  assert.equal(next.settings.pricesUpdated, '2026-12-03T09:20:00.000Z');
+});

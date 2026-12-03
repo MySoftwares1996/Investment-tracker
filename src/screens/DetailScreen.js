@@ -109,7 +109,7 @@ export default function DetailScreen({ cat, id, back, onBack, onEdit, onDuplicat
         <SectionLabel>Summary</SectionLabel>
         <Group>
           <ListRow title="Invested" value={v.costKnown === false ? '—' : money(v.invested, precise)} />
-          {row.xirr !== null && row.xirr !== undefined ? <ListRow title="XIRR" value={<Text style={{ color: toneColor(t, row.xirr) }}>{pct(row.xirr, 2)}</Text>} /> : null}
+          {row.xirr !== null && row.xirr !== undefined ? <ListRow title="Yearly return (XIRR)" value={<Text style={{ color: toneColor(t, row.xirr) }}>{pct(row.xirr, 2)}</Text>} /> : null}
           {row.cagr !== null && row.cagr !== undefined ? <ListRow title="Yearly return (CAGR)" value={<Text style={{ color: toneColor(t, row.cagr) }}>{pct(row.cagr, 1)}</Text>} /> : null}
           {cat.id === 'property' && v.liability > 0 ? <ListRow title="Loan outstanding" value={<Text style={{ color: t.neg }}>{money(v.liability)}</Text>} /> : null}
           {cat.id === 'property' ? <ListRow title="Net equity" value={money(v.equity)} /> : null}

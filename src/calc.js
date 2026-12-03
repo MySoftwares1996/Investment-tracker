@@ -79,7 +79,7 @@ function compound(principal, ratePct, years, freq) {
 }
 
 function result(invested, current, extra) {
-  return Object.assign({ invested, current, gain: current - invested, liability: 0, estimated: false, startDate: null, xirr: null }, extra || {});
+  return Object.assign({ invested, current, gain: current - invested, liability: 0, estimated: false, startDate: null, xirr: null, dayChange: null }, extra || {});
 }
 
 // ---- Per-category valuation -------------------------------------------------
@@ -128,6 +128,13 @@ function xirr(flows) {
   return (lo + hi) / 2;
 }
 
+/** A "today" change only means something while the quote is a few days old at most. */
+function recent(day, today) {
+  const d = toDate(day);
+  const t = toDate(today) || new Date();
+  return !!d && (t - d) / DAY_MS <= 4;
+}
+
 function stock(it, today) {
   const lots = stockLots(it);
   let qty = num(it.qty);
@@ -151,7 +158,9 @@ function stock(it, today) {
       xirrValue = xirr(lots.map((l) => ({ date: l.date, amount: -l.qty * l.price })).concat([{ date: end, amount: current }]));
     }
   }
-  return result(invested, current, { startDate, xirr: xirrValue, lotCount: lots.length });
+  // Today's move needs the previous close saved by the last live quote.
+  const dayChange = has(it.currentPrice) && num(it.prevPrice) > 0 && qty > 0 && recent(it.priceDate, today) ? round2(qty * (price - num(it.prevPrice))) : null;
+  return result(invested, current, { startDate, xirr: xirrValue, lotCount: lots.length, dayChange });
 }
 
 /** Purchases of a fund: [{ date, amount, units, price }] with a positive amount. */
@@ -192,7 +201,8 @@ function mutualFund(it, today) {
       xirrValue = xirr(lots.map((l) => ({ date: l.date, amount: -l.amount })).concat([{ date: end, amount: current }]));
     }
   }
-  return result(invested, current, { startDate, xirr: xirrValue, lotCount: lots.length });
+  const dayChange = has(it.nav) && num(it.prevNav) > 0 && units !== null && recent(it.navDate, today) ? round2(units * (num(it.nav) - num(it.prevNav))) : null;
+  return result(invested, current, { startDate, xirr: xirrValue, lotCount: lots.length, dayChange });
 }
 
 function metalRate(metal, rates) {
@@ -276,12 +286,14 @@ function summarize(list) {
     acc.invested += r.invested;
     acc.current += r.current;
     acc.liability += r.liability || 0;
+    if (r.dayChange !== null && r.dayChange !== undefined) { acc.day += r.dayChange; acc.dayHoldings += 1; }
     return acc;
-  }, { invested: 0, current: 0, liability: 0 });
+  }, { invested: 0, current: 0, liability: 0, day: 0, dayHoldings: 0 });
+  s.dayPct = s.dayHoldings && s.current - s.day > 0 ? s.day / (s.current - s.day) : null;
   s.gain = s.current - s.invested;
   s.gainPct = s.invested > 0 ? s.gain / s.invested : null;
   s.net = s.current - s.liability;
   return s;
 }
 
-module.exports = { PURITY, ESTIMABLE, num, has, toDate, yearsBetween, daysBetween, cagr, compound, xirr, round2, stockLots, fundLots, lotTotals, value, summarize, metalRate };
+module.exports = { recent, PURITY, ESTIMABLE, num, has, toDate, yearsBetween, daysBetween, cagr, compound, xirr, round2, stockLots, fundLots, lotTotals, value, summarize, metalRate };

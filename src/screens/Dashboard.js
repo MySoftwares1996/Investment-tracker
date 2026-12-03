@@ -1,16 +1,18 @@
-import { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Calc from '../calc';
 import { CATEGORIES } from '../categories';
 import { useTheme } from '../theme';
 import { countHoldings, rowsFor, useStore } from '../store';
-import { fmtDate, money, moneyShort, pct, signed, today } from '../format';
+import { refreshWithAlert } from '../components/refreshAlert';
+import { fmtDate, fmtTime, money, moneyShort, pct, signed, today } from '../format';
 import { FloatingAdd, Group, LargeTitle, ListRow, Muted, SectionLabel } from '../components/ui';
 
 /** Home: net worth and one list of everything you own. */
 export default function Home({ onOpenCat, onAdd, onLoadSample, onRestore, onImport }) {
   const t = useTheme();
-  const { state } = useStore();
+  const { state, refresh } = useStore();
+  const [refreshing, setRefreshing] = useState(false);
   const total = countHoldings(state);
 
   const data = useMemo(() => {
@@ -19,6 +21,10 @@ export default function Home({ onOpenCat, onAdd, onLoadSample, onRestore, onImpo
       return { cat, n: rows.length, s: Calc.summarize(rows.map((r) => r.v)) };
     });
     const all = Calc.summarize(perCat.map((x) => x.s));
+    // Today's move: only the holdings with a live quote and a previous close count.
+    all.day = perCat.reduce((a, x) => a + x.s.day, 0);
+    all.dayHoldings = perCat.reduce((a, x) => a + x.s.dayHoldings, 0);
+    all.dayPct = all.dayHoldings && all.current - all.day > 0 ? all.day / (all.current - all.day) : null;
     const soon = state.holdings.others
       .filter((x) => Calc.toDate(x.maturityDate))
       .map((x) => ({ x, days: Calc.daysBetween(today(), x.maturityDate) }))
@@ -31,7 +37,8 @@ export default function Home({ onOpenCat, onAdd, onLoadSample, onRestore, onImpo
   const { perCat, all, soon } = data;
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 100 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 100 }}
+        refreshControl={!empty ? <RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await refreshWithAlert(refresh, undefined, null, true); setRefreshing(false); }} tintColor={t.accent} colors={[t.accent]} /> : undefined}>
         <LargeTitle>Portfolio</LargeTitle>
 
         <View style={[styles.hero, { backgroundColor: t.accent }]}>
@@ -39,6 +46,13 @@ export default function Home({ onOpenCat, onAdd, onLoadSample, onRestore, onImpo
           <Text style={[styles.heroValue, { color: t.accentInk }]} accessibilityLabel={`Net worth ${money(all.net)}`}>{moneyShort(all.net)}</Text>
           {empty ? (
             <Text style={{ color: t.accentInk, opacity: 0.9, fontSize: 14, marginTop: 2 }}>Add your first holding to see it grow here.</Text>
+          ) : null}
+          {all.dayHoldings > 0 ? (
+            <View style={styles.heroPill}>
+              <Text style={{ color: t.accentInk, fontSize: 12.5, fontWeight: '700' }}>
+                Today {all.day >= 0 ? '+' : '−'}{money(Math.abs(all.day)).replace(/^[+−]/, '')}{all.dayPct !== null ? ` · ${all.dayPct >= 0 ? '+' : '−'}${Math.abs(all.dayPct * 100).toFixed(2)}%` : ''}
+              </Text>
+            </View>
           ) : null}
           {all.invested > 0 ? (
             <View style={styles.heroPill}>
@@ -48,6 +62,20 @@ export default function Home({ onOpenCat, onAdd, onLoadSample, onRestore, onImpo
             </View>
           ) : null}
         </View>
+
+        {!empty ? (
+          <>
+            <View style={styles.alloc} accessibilityRole="image" accessibilityLabel={`Where your money is: ${perCat.filter((x) => x.s.current > 0).map((x) => `${x.cat.label} ${Math.round((x.s.current / Math.max(1, all.current)) * 100)} percent`).join(', ')}`}>
+              {perCat.filter((x) => x.s.current > 0).map((x) => <View key={x.cat.id} style={{ flex: x.s.current, backgroundColor: t[x.cat.colorKey] }} />)}
+            </View>
+            <View style={styles.legend}>
+              {perCat.filter((x) => x.s.current > 0).map((x) => (
+                <Text key={x.cat.id} style={{ color: t.muted, fontSize: 12 }}><Text style={{ color: t[x.cat.colorKey] }}>● </Text>{x.cat.label} {Math.round((x.s.current / Math.max(1, all.current)) * 100)}%</Text>
+              ))}
+            </View>
+            {state.settings.pricesUpdated ? <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 10, marginLeft: 4 }}>Prices updated {fmtTime(state.settings.pricesUpdated)}. Pull down to refresh</Text> : null}
+          </>
+        ) : null}
 
         {empty ? (
           <>
@@ -98,6 +126,8 @@ export default function Home({ onOpenCat, onAdd, onLoadSample, onRestore, onImpo
 }
 
 const styles = StyleSheet.create({
+  alloc: { flexDirection: 'row', height: 10, borderRadius: 99, overflow: 'hidden', marginTop: 14 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, columnGap: 12, marginTop: 8, marginLeft: 2 },
   hero: { borderRadius: 22, padding: 18, shadowColor: '#1f8f6a', shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 5 },
   heroValue: { fontSize: 44, fontWeight: '800', letterSpacing: -1.2, marginVertical: 2 },
   heroPill: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, marginTop: 4 },

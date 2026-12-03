@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Calc from '../calc';
 import { toneColor, useTheme } from '../theme';
 import { rowsFor, useStore } from '../store';
-import { fmtDate, money, moneyShort, number, pct, signed } from '../format';
+import { fmtDate, fmtTime, money, moneyShort, number, pct, signed, today } from '../format';
 import { refreshWithAlert } from '../components/refreshAlert';
 import { FloatingAdd, Group, LargeTitle, ListRow, Muted, NavBar, Pill, SectionLabel } from '../components/ui';
 
@@ -82,6 +82,32 @@ function RatesPanel() {
   );
 }
 
+/** Where a stock price or fund NAV came from: live (a quote within the last few days), manual, or old. */
+export function priceStatus(cat, item) {
+  if (cat.id !== 'stocks' && cat.id !== 'mf') return null;
+  if (item.priceMode === 'Manual only') return 'manual';
+  const day = cat.id === 'stocks' ? item.priceDate : item.navDate;
+  if (!day) return 'manual';
+  return Calc.recent(day, today()) ? 'live' : 'old';
+}
+
+const STATUS_TEXT = { live: 'Live price', manual: 'Price entered by you', old: 'Old quote: tap Get latest to update' };
+
+/** "Updated 9:20 am" under the summary; tap it to refresh now. */
+function UpdatedLine({ cat, busy, onRefresh }) {
+  const t = useTheme();
+  const { state } = useStore();
+  const at = fmtTime(state.settings.pricesUpdated);
+  return (
+    <Pressable onPress={onRefresh} accessibilityRole="button" accessibilityLabel="Refresh prices" style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 12, paddingLeft: 4 }}>
+      <Text style={{ color: t.accent, fontSize: 14, fontWeight: '600' }}>↻ </Text>
+      <Text style={{ color: t.muted, fontSize: 13 }}>
+        {busy ? 'Getting latest…' : at ? `Updated ${at}. Pull down or tap to refresh` : `Tap to get latest ${cat.id === 'mf' ? 'NAV' : cat.id === 'stocks' ? 'prices' : 'rates'}`}
+      </Text>
+    </Pressable>
+  );
+}
+
 /** One column of the figures under a holding's name. */
 function Metric({ label, value, color, align }) {
   const t = useTheme();
@@ -94,10 +120,11 @@ function Metric({ label, value, color, align }) {
 }
 
 /** A holding with what it cost, what it has returned and its XIRR, all visible without opening it. */
-function HoldingRow({ cat, row, precise, onPress }) {
+function HoldingRow({ cat, row, precise, compact, onPress }) {
   const t = useTheme();
   const { item, v } = row;
   const sub = subtitle(cat, item);
+  const status = priceStatus(cat, item);
   const hasCost = v.invested > 0 && v.costKnown !== false;
   const rate = row.xirr !== null && row.xirr !== undefined ? { label: 'XIRR', v: row.xirr }
     : row.cagr !== null && row.cagr !== undefined ? { label: 'CAGR', v: row.cagr } : null;
@@ -107,20 +134,22 @@ function HoldingRow({ cat, row, precise, onPress }) {
       <View style={styles.hold}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }} numberOfLines={3}>{item[cat.titleKey]}</Text>
-            {sub ? <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 2 }} numberOfLines={1}>{sub}</Text> : null}
+            <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }} numberOfLines={compact ? 1 : 3}>
+              {status ? <Text style={{ color: status === 'live' ? t.pos : status === 'old' ? t.warn : t.muted }} accessibilityLabel={STATUS_TEXT[status]}>● </Text> : null}{item[cat.titleKey]}
+            </Text>
+            {sub && !compact ? <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 2 }} numberOfLines={1}>{sub}</Text> : null}
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={{ color: t.text, fontSize: 16, fontWeight: '700' }}>{money(v.current, precise)}</Text>
             {hasCost && Math.abs(v.gain) > 0.5 ? <View style={{ marginTop: 3 }}><Pill value={v.gain}>{pct(row.gainPct, 1)}</Pill></View> : null}
           </View>
         </View>
-        <View style={[styles.metrics, { borderColor: t.line }]}>
+        {compact ? null : <View style={[styles.metrics, { borderColor: t.line }]}>
           <Metric label="Invested" value={hasCost ? money(v.invested, precise) : '—'} />
           <Metric label="Returns" value={hasCost ? signed(v.gain, false, precise) : '—'} color={hasCost ? toneColor(t, v.gain) : t.muted} />
-          <Metric label={rate ? rate.label : 'Return'} value={rate ? pct(rate.v, 2) : hasCost ? pct(row.gainPct, 2) : '—'}
+          <Metric label={rate ? (rate.label === 'XIRR' ? 'Yearly return' : rate.label) : 'Return'} value={rate ? pct(rate.v, 2) : hasCost ? pct(row.gainPct, 2) : '—'}
             color={rate ? toneColor(t, rate.v) : hasCost ? toneColor(t, v.gain) : t.muted} align="flex-end" />
-        </View>
+        </View>}
       </View>
     </Pressable>
   );
@@ -130,9 +159,22 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
   const t = useTheme();
   const { state, refresh } = useStore();
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState('value');
+  const [compact, setCompact] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const precise = cat.id === 'stocks' || cat.id === 'mf';
+  const live = ['stocks', 'mf', 'metals'].includes(cat.id);
 
-  const all = useMemo(() => rowsFor(state, cat).sort((a, b) => b.v.current - a.v.current), [state, cat]);
+  const all = useMemo(() => rowsFor(state, cat).sort((a, b) => {
+    if (sort === 'name') return String(a.item[cat.titleKey] || '').localeCompare(String(b.item[cat.titleKey] || ''));
+    if (sort === 'gain') return (b.gainPct === null ? -Infinity : b.gainPct) - (a.gainPct === null ? -Infinity : a.gainPct);
+    return b.v.current - a.v.current;
+  }), [state, cat, sort]);
+  const pull = async () => {
+    setRefreshing(true);
+    await refreshWithAlert(refresh, [cat.id], null, true);
+    setRefreshing(false);
+  };
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? all.filter((r) => cat.fields.some((f) => f.type !== 'lots' && String(r.item[f.key] ?? '').toLowerCase().includes(q))) : all;
@@ -143,7 +185,8 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
   return (
     <View style={{ flex: 1 }}>
       {back ? <NavBar back={back} onBack={onBack} /> : null}
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: back ? 0 : 12, paddingBottom: 100 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: back ? 0 : 12, paddingBottom: 100 }} keyboardShouldPersistTaps="handled"
+        refreshControl={live && all.length ? <RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={t.accent} colors={[t.accent]} /> : undefined}>
         <LargeTitle>{cat.label}</LargeTitle>
 
         {all.length > 0 ? (
@@ -160,11 +203,7 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
           </Group>
         ) : null}
 
-        {['stocks', 'mf', 'metals'].includes(cat.id) && all.length ? (
-          <Pressable onPress={() => refreshWithAlert(refresh, [cat.id])} accessibilityRole="button" style={{ paddingTop: 12, alignItems: 'flex-start' }}>
-            <Text style={{ color: t.accent, fontWeight: '600', fontSize: 15 }}>↻ Get latest {cat.id === 'mf' ? 'NAV' : cat.id === 'stocks' ? 'prices' : 'rates'}</Text>
-          </Pressable>
-        ) : null}
+        {live && all.length ? <UpdatedLine cat={cat} busy={refreshing} onRefresh={pull} /> : null}
 
         {cat.id === 'metals' ? <><SectionLabel>Rates</SectionLabel><RatesPanel /></> : null}
 
@@ -176,9 +215,24 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
         {rows.length ? (
           <>
             <SectionLabel>Holdings</SectionLabel>
+            {all.length >= 3 ? (
+              <View style={styles.chips} accessibilityRole="toolbar">
+                {[['value', 'Value'], ['gain', 'Gain'], ['name', 'Name']].map(([k, label]) => (
+                  <Pressable key={k} onPress={() => setSort(k)} accessibilityRole="button" accessibilityState={{ selected: sort === k }}
+                    style={[styles.chip, { backgroundColor: sort === k ? t.accent : t.surface, borderColor: sort === k ? t.accent : t.line }]}>
+                    <Text style={{ color: sort === k ? t.accentInk : t.text, fontSize: 13, fontWeight: '600' }}>{label}</Text>
+                  </Pressable>
+                ))}
+                <View style={{ flex: 1 }} />
+                <Pressable onPress={() => setCompact((c) => !c)} accessibilityRole="button" accessibilityState={{ selected: compact }}
+                  style={[styles.chip, { backgroundColor: compact ? t.accent : t.surface, borderColor: compact ? t.accent : t.line }]}>
+                  <Text style={{ color: compact ? t.accentInk : t.text, fontSize: 13, fontWeight: '600' }}>Compact</Text>
+                </Pressable>
+              </View>
+            ) : null}
             {rows.map((r) => (
               <Group key={r.item.id} style={{ marginBottom: 12 }}>
-                <HoldingRow cat={cat} row={r} precise={precise} onPress={() => onOpen(r.item.id)} />
+                <HoldingRow cat={cat} row={r} precise={precise} compact={compact} onPress={() => onOpen(r.item.id)} />
               </Group>
             ))}
           </>
@@ -206,6 +260,8 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
 }
 
 const styles = StyleSheet.create({
+  chips: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
+  chip: { borderRadius: 99, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 6 },
   hold: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 12 },
   metrics: { flexDirection: 'row', marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   search: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 16, marginTop: 14 },

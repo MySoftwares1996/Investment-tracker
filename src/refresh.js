@@ -19,7 +19,7 @@ function referenceNav(it) {
   return Number(it.nav) > 0 ? Number(it.nav) : null;
 }
 
-const LINK_KEYS = ['symbolAuto', 'symbol', 'schemeCode', 'schemeName', 'priceDate', 'navDate'];
+const LINK_KEYS = ['prevPrice', 'prevNav', 'priceIssue', 'symbolAuto', 'symbol', 'schemeCode', 'schemeName', 'priceDate', 'navDate'];
 
 async function inBatches(list, size, fn) {
   const out = [];
@@ -63,14 +63,15 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
         if (!chosen && it.symbol && rejected) {
           for (const c of await M.findStocks(it.name, fetchFn)) { if (c.symbol !== it.symbol) { await tryQuote(c.symbol); if (chosen) break; } }
         }
-        if (!chosen) throw new Error(rejected ? `price ${rejected.price} (${rejected.symbol}) is far from your saved ${saved}. Check the Price symbol` : 'symbol not found. Type its NSE ticker in the Symbol field');
+        if (!chosen) throw new Error(rejected ? `price ${rejected.price} (${rejected.symbol}) is far from your saved ${saved}. Check the Price symbol` : 'symbol not found. Open the stock, tap Edit and enter its NSE ticker under Price symbol');
         const day = (chosen.time || today).slice(0, 10);
         if ((Date.parse(today) - Date.parse(day)) / dayMs > 4) stale.push({ name: it.name, day });
-        patches.push({ catId: 'stocks', id: it.id, patch: { currentPrice: chosen.price, symbol: chosen.symbol, priceDate: day, ...(typed ? {} : { symbolAuto: true }) } });
+        patches.push({ catId: 'stocks', id: it.id, patch: { currentPrice: chosen.price, prevPrice: chosen.prevClose || undefined, priceIssue: undefined, symbol: chosen.symbol, priceDate: day, ...(typed ? {} : { symbolAuto: true }) } });
         updated += 1;
       } catch (e) {
         const why = /404/.test(e.message) && it.symbol ? `no live quote for ${it.symbol}. Try its 6-digit BSE code (like 500325), or set Live price to Manual only` : e.message;
         failed.push({ name: it.name, why });
+        patches.push({ catId: 'stocks', id: it.id, patch: { priceIssue: true } });
       }
     });
   }
@@ -97,9 +98,9 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
           }
         }
         if (!chosen) throw new Error(rejected ? `matched a fund with NAV ${rejected.nav}, which does not fit your purchases (about ${Math.round(ref)}). Enter its AMFI scheme code` : 'fund not found by name. Enter its AMFI scheme code');
-        patches.push({ catId: 'mf', id: it.id, patch: { ...(scheme !== it.scheme ? { scheme } : {}), nav: chosen.n.nav, schemeCode: chosen.code, schemeName: chosen.name || chosen.n.name || undefined, navDate: chosen.n.date || today } });
+        patches.push({ catId: 'mf', id: it.id, patch: { ...(scheme !== it.scheme ? { scheme } : {}), nav: chosen.n.nav, priceIssue: undefined, prevNav: chosen.n.prevNav || undefined, schemeCode: chosen.code, schemeName: chosen.name || chosen.n.name || undefined, navDate: chosen.n.date || today } });
         updated += 1;
-      } catch (e) { failed.push({ name: it.scheme, why: e.message }); }
+      } catch (e) { failed.push({ name: it.scheme, why: e.message }); patches.push({ catId: 'mf', id: it.id, patch: { priceIssue: true } }); }
     });
   }
 
@@ -123,7 +124,8 @@ function applyRefresh(state, res, now = new Date().toISOString()) {
   res.patches.forEach(({ catId, id, patch }) => {
     holdings[catId] = holdings[catId].map((x) => (x.id === id ? { ...x, ...patch, updatedAt: now } : x));
   });
-  const settings = res.settings ? { ...state.settings, ...res.settings, ratesUpdated: now.slice(0, 10) } : state.settings;
+  let settings = res.settings ? { ...state.settings, ...res.settings, ratesUpdated: now.slice(0, 10) } : state.settings;
+  if (res.updated > 0) settings = { ...settings, pricesUpdated: now };
   return { ...state, holdings, settings };
 }
 

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Modal, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, BackHandler, Modal, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CATEGORIES } from './src/categories';
@@ -48,6 +48,26 @@ function Main() {
     if (CAT_TAB[catId]) goTab(CAT_TAB[catId]);
     else { setTab('more'); setStack([{ type: 'category', catId }]); }
   };
+
+  // Prices refresh by themselves when the app opens or comes back, at most once an hour. Quiet: no popups.
+  const lastTry = useRef(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  useEffect(() => {
+    if (!ready) return undefined;
+    const maybeRefresh = () => {
+      const st = stateRef.current;
+      const any = ['stocks', 'mf', 'metals'].some((k) => (st.holdings[k] || []).length);
+      const last = Date.parse(st.settings.pricesUpdated || '') || 0;
+      const now = Date.now();
+      if (!any || now - last < 60 * 60 * 1000 || now - lastTry.current < 15 * 60 * 1000) return;
+      lastTry.current = now;
+      refresh().catch(() => {});
+    };
+    maybeRefresh();
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') maybeRefresh(); });
+    return () => sub.remove();
+  }, [ready, refresh]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {

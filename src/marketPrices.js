@@ -144,7 +144,7 @@ async function stockQuote(symbolOrTicker, fetchFn) {
     if (!(price > 0)) throw new Error(`no price for ${symbol}`);
     const prev = Number(meta.chartPreviousClose ?? meta.previousClose);
     const at = Number(meta.regularMarketTime);
-    return { symbol, price, time: at > 0 ? new Date(at * 1000).toISOString() : null, changePct: prev > 0 ? round2(((price - prev) / prev) * 100) : null };
+    return { symbol, price, prevClose: prev > 0 ? prev : null, time: at > 0 ? new Date(at * 1000).toISOString() : null, changePct: prev > 0 ? round2(((price - prev) / prev) * 100) : null };
   } catch (e) {
     const m = /^(\d{6})\.BO$/.exec(symbol);
     if (!m) throw e;
