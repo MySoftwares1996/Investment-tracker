@@ -85,6 +85,7 @@ export default function DetailScreen({ cat, id, back, onBack, onEdit, onDuplicat
     .filter((r) => r.cost > 0)
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const hasValue = (f) => item[f.key] !== undefined && item[f.key] !== null && String(item[f.key]).trim() !== '';
+  const liveDay = item.priceDate || item.navDate || null;   // set only when a live quote was fetched
   const details = cat.fields.filter((f) => f.key !== cat.titleKey && f.type !== 'lots' && f.type !== 'textarea' && hasValue(f));
 
   const confirmDelete = () => Alert.alert('Delete holding', `Delete "${item[cat.titleKey]}"? This cannot be undone.`, [
@@ -119,6 +120,7 @@ export default function DetailScreen({ cat, id, back, onBack, onEdit, onDuplicat
             <SectionLabel>Details</SectionLabel>
             <Group>
               {details.map((f) => <ListRow key={f.key} title={f.label.replace(/ \(₹\)$/, '')} value={formatField(f, item[f.key])} />)}
+              {liveDay ? <ListRow title="Live quote date" value={fmtDate(liveDay)} /> : null}
             </Group>
           </>
         ) : null}
