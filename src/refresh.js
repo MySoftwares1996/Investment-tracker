@@ -19,7 +19,7 @@ function referenceNav(it) {
   return Number(it.nav) > 0 ? Number(it.nav) : null;
 }
 
-const LINK_KEYS = ['symbol', 'schemeCode', 'schemeName', 'priceDate', 'navDate'];
+const LINK_KEYS = ['symbolAuto', 'symbol', 'schemeCode', 'schemeName', 'priceDate', 'navDate'];
 
 async function inBatches(list, size, fn) {
   const out = [];
@@ -39,7 +39,9 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
         // A price far from the one already saved, soon after it was saved, means the wrong listing was matched.
         const saved = Number(it.currentPrice) > 0 ? Number(it.currentPrice) : null;
         const ageDays = (Date.parse(today) - Date.parse(String(it.priceDate || it.updatedAt || it.createdAt || '').slice(0, 10))) / dayMs;
-        const guard = saved !== null && Number.isFinite(ageDays) && ageDays <= 7;
+        // A ticker the user typed is trusted; only a symbol the app found by itself is double-checked.
+        const typed = !!it.symbol && !it.symbolAuto;
+        const guard = !typed && saved !== null && Number.isFinite(ageDays) && ageDays <= 7;
         const fits = (price) => !guard || Math.abs(price / saved - 1) <= 0.15;
         let chosen = null; let rejected = null;
         const tryQuote = async (symbol) => {
@@ -57,7 +59,7 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
         if (!chosen) throw new Error(rejected ? `price ${rejected.price} (${rejected.symbol}) is far from your saved ${saved}. Check the Price symbol` : 'symbol not found. Type its NSE ticker in the Symbol field');
         const day = (chosen.time || today).slice(0, 10);
         if ((Date.parse(today) - Date.parse(day)) / dayMs > 4) stale.push({ name: it.name, day });
-        patches.push({ catId: 'stocks', id: it.id, patch: { currentPrice: chosen.price, symbol: chosen.symbol, priceDate: day } });
+        patches.push({ catId: 'stocks', id: it.id, patch: { currentPrice: chosen.price, symbol: chosen.symbol, priceDate: day, ...(typed ? {} : { symbolAuto: true }) } });
         updated += 1;
       } catch (e) { failed.push({ name: it.name, why: e.message }); }
     });

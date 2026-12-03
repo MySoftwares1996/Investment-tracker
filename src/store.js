@@ -145,6 +145,7 @@ export function StoreProvider({ children }) {
         if (idx < 0) return s;
         const kept = {};
         LINK_KEYS.forEach((k) => { if (list[idx][k] !== undefined) kept[k] = list[idx][k]; });   // symbol / scheme code survive an edit
+        if (data.symbol !== undefined && String(data.symbol).trim() !== String(list[idx].symbol || '').trim()) delete kept.symbolAuto;   // a ticker typed in the form is trusted
         list[idx] = { id, createdAt: list[idx].createdAt, ...kept, ...data, updatedAt: now };
       } else {
         list.push({ id: uid(), createdAt: now, ...data });

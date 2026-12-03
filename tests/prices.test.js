@@ -156,7 +156,7 @@ test('a stock price far from the saved one is not applied; another listing that 
     [/chart\/SHRADHA\.NS/, yq(18.57)],
   ]);
   const today = '2026-12-03';
-  const state = { settings: {}, holdings: { stocks: [{ id: 's', name: 'Shradha AI Tech.', symbol: 'SHRADHA.BO', currentPrice: 18.57, updatedAt: '2026-12-02T10:00:00Z' }], mf: [], metals: [] } };
+  const state = { settings: {}, holdings: { stocks: [{ id: 's', name: 'Shradha AI Tech.', symbol: 'SHRADHA.BO', symbolAuto: true, currentPrice: 18.57, updatedAt: '2026-12-02T10:00:00Z' }], mf: [], metals: [] } };
   const res = await refreshPrices(state, { fetchFn: net, today });
   assert.equal(res.failed.length, 0);
   assert.equal(applyRefresh(state, res).holdings.stocks[0].currentPrice, 18.57);
@@ -166,4 +166,15 @@ test('a stock price far from the saved one is not applied; another listing that 
   const res2 = await refreshPrices(state, { fetchFn: only, today });
   assert.equal(res2.updated, 0);
   assert.match(res2.failed[0].why, /far from your saved/);
+});
+
+test('a ticker typed by the user is trusted even when the saved price was wrong', async () => {
+  const net = fakeNet([[/chart\/SHRADHA\.NS/, yq(18.57)]]);
+  const state = { settings: {}, holdings: { stocks: [{ id: 's', name: 'Shradha AI Tech.', symbol: 'SHRADHA', currentPrice: 24.66, updatedAt: '2026-12-02T10:00:00Z' }], mf: [], metals: [] } };
+  const res = await refreshPrices(state, { fetchFn: net, today: '2026-12-03' });
+  assert.equal(res.failed.length, 0);
+  const h = applyRefresh(state, res).holdings.stocks[0];
+  assert.equal(h.currentPrice, 18.57);
+  assert.equal(h.symbol, 'SHRADHA.NS');
+  assert.equal(h.symbolAuto, undefined);
 });
