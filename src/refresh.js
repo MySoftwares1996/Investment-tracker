@@ -34,7 +34,7 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
   const stale = [];
   const dayMs = 864e5;
   if (which.includes('stocks')) {
-    await inBatches(state.holdings.stocks || [], 4, async (it) => {
+    await inBatches((state.holdings.stocks || []).filter((x) => x.priceMode !== 'Manual only'), 4, async (it) => {
       try {
         // A price far from the one already saved, soon after it was saved, means the wrong listing was matched.
         const saved = Number(it.currentPrice) > 0 ? Number(it.currentPrice) : null;

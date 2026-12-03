@@ -178,3 +178,11 @@ test('a ticker typed by the user is trusted even when the saved price was wrong'
   assert.equal(h.symbol, 'SHRADHA.NS');
   assert.equal(h.symbolAuto, undefined);
 });
+
+test('a stock set to Manual only is never touched by the refresh', async () => {
+  const net = fakeNet([[/chart\/SHRADHA\.NS/, yq(24.66)]]);
+  const state = { settings: {}, holdings: { stocks: [{ id: 's', name: 'Shradha AI Tech.', symbol: 'SHRADHA.NS', priceMode: 'Manual only', currentPrice: 18.57 }], mf: [], metals: [] } };
+  const res = await refreshPrices(state, { fetchFn: net });
+  assert.deepEqual([res.updated, res.failed.length, res.patches.length], [0, 0, 0]);
+  assert.equal(net.seen.length, 0);
+});
