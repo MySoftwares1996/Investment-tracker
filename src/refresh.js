@@ -31,18 +31,33 @@ async function inBatches(list, size, fn) {
 async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchFn, today = new Date().toISOString().slice(0, 10) } = {}) {
   const patches = []; const failed = []; let updated = 0; let settings = null;
 
+  const stale = [];
+  const dayMs = 864e5;
   if (which.includes('stocks')) {
     await inBatches(state.holdings.stocks || [], 4, async (it) => {
       try {
-        let symbol = it.symbol || M.toSymbol(it.name);
-        let q;
-        try { q = await M.stockQuote(symbol, fetchFn); } catch (e) {
-          if (it.symbol) throw e;
-          const found = await M.findStock(it.name, fetchFn);       // "Eternal (Zomato)" style names
-          if (!found) throw new Error('symbol not found. Type its NSE ticker in the Symbol field');
-          q = await M.stockQuote(found.symbol, fetchFn);
+        // A price far from the one already saved, soon after it was saved, means the wrong listing was matched.
+        const saved = Number(it.currentPrice) > 0 ? Number(it.currentPrice) : null;
+        const ageDays = (Date.parse(today) - Date.parse(String(it.priceDate || it.updatedAt || it.createdAt || '').slice(0, 10))) / dayMs;
+        const guard = saved !== null && Number.isFinite(ageDays) && ageDays <= 7;
+        const fits = (price) => !guard || Math.abs(price / saved - 1) <= 0.15;
+        let chosen = null; let rejected = null;
+        const tryQuote = async (symbol) => {
+          const q = await M.stockQuote(symbol, fetchFn);
+          if (fits(q.price)) chosen = q; else rejected = rejected || q;
+        };
+        const first = it.symbol || M.toSymbol(it.name);
+        if (first) { try { await tryQuote(first); } catch (e) { if (it.symbol && !rejected) throw e; } }
+        if (!chosen && !it.symbol) {
+          for (const c of await M.findStocks(it.name, fetchFn)) { await tryQuote(c.symbol); if (chosen) break; }
         }
-        patches.push({ catId: 'stocks', id: it.id, patch: { currentPrice: q.price, symbol: q.symbol, priceDate: (q.time || today).slice(0, 10) } });
+        if (!chosen && it.symbol && rejected) {
+          for (const c of await M.findStocks(it.name, fetchFn)) { if (c.symbol !== it.symbol) { await tryQuote(c.symbol); if (chosen) break; } }
+        }
+        if (!chosen) throw new Error(rejected ? `price ${rejected.price} (${rejected.symbol}) is far from your saved ${saved}. Check the Price symbol` : 'symbol not found. Type its NSE ticker in the Symbol field');
+        const day = (chosen.time || today).slice(0, 10);
+        if ((Date.parse(today) - Date.parse(day)) / dayMs > 4) stale.push({ name: it.name, day });
+        patches.push({ catId: 'stocks', id: it.id, patch: { currentPrice: chosen.price, symbol: chosen.symbol, priceDate: day } });
         updated += 1;
       } catch (e) { failed.push({ name: it.name, why: e.message }); }
     });
@@ -84,7 +99,7 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
     } catch (e) { failed.push({ name: 'Gold / silver rates', why: e.message }); }
   }
 
-  return { patches, settings, updated, failed };
+  return { patches, settings, updated, failed, stale };
 }
 
 /** Apply a refresh result to a state (pure). */

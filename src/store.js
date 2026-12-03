@@ -188,7 +188,7 @@ export function StoreProvider({ children }) {
   const refresh = useCallback(async (which) => {
     const res = await refreshPrices(stateRef.current, { which });
     if (res.patches.length || res.settings) setState((s) => applyRefresh(s, res));
-    return { updated: res.updated, failed: res.failed };
+    return { updated: res.updated, failed: res.failed, stale: res.stale };
   }, []);
 
   const value = useMemo(() => ({

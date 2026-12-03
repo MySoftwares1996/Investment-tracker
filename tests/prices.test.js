@@ -148,3 +148,22 @@ test('a wrongly saved scheme code is dropped when its NAV does not fit the purch
   assert.equal(next.holdings.mf[0].nav, 127.03);
   assert.equal(next.holdings.mf[0].schemeCode, '2');
 });
+
+test('a stock price far from the saved one is not applied; another listing that fits is used instead', async () => {
+  const net = fakeNet([
+    [/finance\/search/, { quotes: [{ symbol: 'SHRADHA.BO', quoteType: 'EQUITY', longname: 'Shradha AI Technologies Limited' }, { symbol: 'SHRADHA.NS', quoteType: 'EQUITY', longname: 'Shradha AI Technologies Limited' }] }],
+    [/chart\/SHRADHA\.BO/, yq(24.66)],
+    [/chart\/SHRADHA\.NS/, yq(18.57)],
+  ]);
+  const today = '2026-12-03';
+  const state = { settings: {}, holdings: { stocks: [{ id: 's', name: 'Shradha AI Tech.', symbol: 'SHRADHA.BO', currentPrice: 18.57, updatedAt: '2026-12-02T10:00:00Z' }], mf: [], metals: [] } };
+  const res = await refreshPrices(state, { fetchFn: net, today });
+  assert.equal(res.failed.length, 0);
+  assert.equal(applyRefresh(state, res).holdings.stocks[0].currentPrice, 18.57);
+  assert.equal(applyRefresh(state, res).holdings.stocks[0].symbol, 'SHRADHA.NS');
+  // nothing fits: keep the saved price and say why
+  const only = fakeNet([[/finance\/search/, { quotes: [{ symbol: 'SHRADHA.BO', quoteType: 'EQUITY', longname: 'Shradha AI Technologies Limited' }] }], [/chart\/SHRADHA\.BO/, yq(24.66)]]);
+  const res2 = await refreshPrices(state, { fetchFn: only, today });
+  assert.equal(res2.updated, 0);
+  assert.match(res2.failed[0].why, /far from your saved/);
+});

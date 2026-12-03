@@ -9,6 +9,7 @@ export async function refreshWithAlert(refresh, which, setBusy) {
     const lines = [];
     if (r.updated) lines.push(`Updated ${r.updated} price${r.updated === 1 ? '' : 's'}.`);
     if (r.failed.length) lines.push(`Could not update: ${r.failed.slice(0, 6).map((f) => `${f.name} (${f.why})`).join(', ')}${r.failed.length > 6 ? ` and ${r.failed.length - 6} more` : ''}. Their last price is kept.`);
+    if (r.stale && r.stale.length) lines.push(`Old quote (not traded recently): ${r.stale.slice(0, 6).map((x) => `${x.name} (${x.day})`).join(', ')}. It may differ from your broker's live price.`);
     if (!lines.length) lines.push('Nothing to update yet. Add a holding first.');
     Alert.alert(r.updated ? 'Prices updated' : 'Prices not updated', lines.join('\n\n'));
   } catch (e) {
