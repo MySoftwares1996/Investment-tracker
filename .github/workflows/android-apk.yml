@@ -1,10 +1,10 @@
 name: Build Android APK
 
+# The APK is built ONLY when someone asks: Actions -> Build Android APK -> Run workflow (or pushing a v* tag).
+# Ordinary pushes publish an over-the-air update (ota-update.yml) and never build an APK.
 on:
   push:
-    branches: ['**']
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
     inputs:
       release_tag:
