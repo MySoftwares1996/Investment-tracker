@@ -30,29 +30,31 @@ export default function BottomTabBar({ tab, onChange }) {
   const keyboard = useKeyboardVisible();
   if (keyboard) return null;
   return (
-    <View accessibilityRole="tablist" style={[styles.bar, { backgroundColor: t.bar, borderColor: t.line, paddingBottom: insets.bottom + 2 }]}>
-      {TABS.map((x) => {
-        const active = x.id === tab;
-        const color = active ? t.accent : t.muted;
-        return (
-          <Pressable
-            key={x.id}
-            onPress={() => onChange(x.id)}
-            accessibilityRole="tab"
-            accessibilityLabel={x.label}
-            accessibilityState={{ selected: active }}
-            style={({ pressed }) => [styles.item, { opacity: pressed ? 0.5 : 1 }]}
-          >
-            <TabIcon name={x.icon} color={color} size={25} />
-            <Text style={{ color, fontSize: 10.5, fontWeight: active ? '700' : '500', marginTop: 2 }}>{x.label}</Text>
-          </Pressable>
-        );
-      })}
+    <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 10) }}>
+      <View accessibilityRole="tablist" style={[styles.bar, { backgroundColor: t.surface, shadowColor: '#0f172a' }]}>
+        {TABS.map((x) => {
+          const active = x.id === tab;
+          const color = active ? t.accent : t.muted;
+          return (
+            <Pressable
+              key={x.id}
+              onPress={() => onChange(x.id)}
+              accessibilityRole="tab"
+              accessibilityLabel={x.label}
+              accessibilityState={{ selected: active }}
+              style={({ pressed }) => [styles.item, active && { backgroundColor: t.accentSoft, paddingHorizontal: 14 }, { opacity: pressed ? 0.6 : 1 }]}
+            >
+              <TabIcon name={x.icon} color={color} size={23} />
+              {active ? <Text numberOfLines={1} style={{ color, fontSize: 14, fontWeight: '700', marginLeft: 6 }}>{x.label}</Text> : null}
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 7 },
-  item: { flex: 1, alignItems: 'center', minWidth: 0 },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 62, borderRadius: 31, paddingHorizontal: 8, elevation: 8, shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 5 } },
+  item: { height: 46, minWidth: 46, borderRadius: 23, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
 });
