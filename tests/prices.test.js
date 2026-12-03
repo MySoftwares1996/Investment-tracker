@@ -219,3 +219,23 @@ test('a list of candidate symbols is tried in order', async () => {
   assert.equal(res.failed.length, 0);
   assert.equal(applyRefresh(state, res).holdings.stocks[0].symbol, 'SHRAAITECH.BO');
 });
+
+test('the plan type follows the held name: no "Direct" means the Regular plan', async () => {
+  const list = [
+    { schemeCode: 1, schemeName: 'WhiteOak Capital Mid Cap Fund - Direct Plan - Growth' },
+    { schemeCode: 2, schemeName: 'WhiteOak Capital Mid Cap Fund - Regular Plan - Growth' },
+  ];
+  assert.equal(M.bestFund('WhiteOak Capital Mid Cap Fund Growth', list).schemeCode, '2');
+  assert.equal(M.bestFund('WhiteOak Capital Mid Cap Fund Direct Growth', list).schemeCode, '1');
+  // a saved Direct code is replaced when the held name is not Direct
+  const net = fakeNet([
+    [/mf\/search/, list],
+    [/mf\/1$/, { meta: {}, data: [{ date: '02-12-2026', nav: '23.65' }] }],
+    [/mf\/2$/, { meta: {}, data: [{ date: '02-12-2026', nav: '22.18' }] }],
+  ]);
+  const state = { settings: {}, holdings: { stocks: [], metals: [], mf: [{ id: 'w', scheme: 'WhiteOak Capital Mid Cap Fund Growth', schemeCode: '1', schemeName: list[0].schemeName, nav: 23.65 }] } };
+  const res = await refreshPrices(state, { fetchFn: net });
+  const h = applyRefresh(state, res).holdings.mf[0];
+  assert.equal(h.nav, 22.18);
+  assert.equal(h.schemeCode, '2');
+});

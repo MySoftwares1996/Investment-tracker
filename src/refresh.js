@@ -83,7 +83,10 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
         // A NAV far from what this fund has cost per unit means the wrong scheme was matched.
         const plausible = (nav) => !ref || (nav / ref >= 0.25 && nav / ref <= 4);
         let chosen = null; let rejected = null;
-        if (it.schemeCode) {
+        // A saved code for the other plan type (Direct vs Regular) than the one held is dropped and re-matched.
+        const wantsDirect = /direct/i.test(scheme); const savedName = String(it.schemeName || '');
+        const planOk = !savedName || (wantsDirect ? !/regular/i.test(savedName) : !/direct/i.test(savedName));
+        if (it.schemeCode && planOk) {
           try { const n = await M.fundNav(it.schemeCode, fetchFn); if (plausible(n.nav)) chosen = { n, code: String(it.schemeCode), name: it.schemeName }; else rejected = n; } catch (e) { rejected = rejected || null; }
         }
         if (!chosen) {

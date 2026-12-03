@@ -68,8 +68,12 @@ function fundScore(held, candidate) {
   let score = 0.8 * cover + 0.2 - 0.5 * extra;
   const bad = (w) => c.has(w) && !qs.has(w);
   if (bad('idcw') || bad('dividend') || bad('payout') || bad('reinvestment') || bad('bonus')) score -= 0.25;
-  if (c.has('regular') && !qs.has('regular')) score -= 0.12;
-  if (c.has('direct') && !c.has('regular')) score += 0.04;
+  // The plan type follows what is held: a name with "Direct" means Direct; without it, the Regular plan
+  // (whose NAV is lower than the Direct plan's, so mixing them up misstates the value).
+  const wantsDirect = qs.has('direct');
+  const candDirect = c.has('direct') && !c.has('regular');
+  const candRegular = c.has('regular') || !c.has('direct');
+  if (wantsDirect) { if (candDirect) score += 0.04; else score -= 0.15; } else if (candDirect) score -= 0.15; else if (candRegular) score += 0.02;
   if (c.has('growth')) score += 0.04;
   return Math.max(0, Math.min(1, score));
 }
