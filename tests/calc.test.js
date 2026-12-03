@@ -153,3 +153,10 @@ test("today's change comes from the previous close or NAV saved with a recent li
   assert.equal(s.day, 45);
   assert.equal(s.dayHoldings, 2);
 });
+
+test('summarize splits gains and losses by holding', () => {
+  const s = require('../src/calc').summarize([{ invested: 100, current: 130 }, { invested: 100, current: 90 }, { invested: 50, current: 45 }]);
+  assert.equal(s.profit, 30); assert.equal(s.loss, 15); assert.equal(s.gain, 15);
+  const t2 = require('../src/calc').summarize([s, s]);
+  assert.equal(t2.profit, 60); assert.equal(t2.loss, 30);
+});

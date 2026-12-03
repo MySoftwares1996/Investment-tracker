@@ -89,6 +89,24 @@ export default function Home({ onOpenCat, onAdd, onLoadSample, onRestore, onImpo
           </>
         ) : null}
 
+        {!empty && perCat.some((x) => ['stocks', 'mf', 'metals'].includes(x.cat.id) && (x.s.profit > 0 || x.s.loss > 0)) ? (
+          <>
+            <SectionLabel>Gains and losses</SectionLabel>
+            <Group>
+              {perCat.filter((x) => ['stocks', 'mf', 'metals'].includes(x.cat.id) && (x.s.profit > 0 || x.s.loss > 0)).map((x, i) => (
+                <View key={x.cat.id} style={{ padding: 14, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: t.line }}>
+                  <Text style={{ color: t.text, fontSize: 15, fontWeight: '700' }}>{x.cat.label}</Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+                    <Text style={{ color: t.pos, fontSize: 14, fontWeight: '600' }}>Gains +{moneyShort(x.s.profit)}</Text>
+                    <Text style={{ color: t.neg, fontSize: 14, fontWeight: '600' }}>Losses −{moneyShort(x.s.loss)}</Text>
+                    <Text style={{ color: t.muted, fontSize: 14 }}>Net {x.s.gain >= 0 ? '+' : '−'}{moneyShort(Math.abs(x.s.gain))}</Text>
+                  </View>
+                </View>
+              ))}
+            </Group>
+          </>
+        ) : null}
+
         <SectionLabel>Assets</SectionLabel>
         <Group inset={56}>
           {perCat.map((x) => (

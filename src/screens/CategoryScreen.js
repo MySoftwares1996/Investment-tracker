@@ -198,6 +198,12 @@ export default function CategoryScreen({ cat, back, onBack, onOpen, onAdd, onImp
                 <Muted>Invested {amount(s.invested)}</Muted>
                 {s.invested > 0 ? <Pill value={s.gain}>{signed(Math.abs(s.gain), !precise, precise).replace(/^[+−]/, '')} · {pct(s.gainPct, 1)}</Pill> : null}
               </View>
+              {s.profit > 0 || s.loss > 0 ? (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+                  <Text style={{ color: t.pos, fontSize: 14, fontWeight: '600' }}>Gains +{amount(s.profit)}</Text>
+                  <Text style={{ color: t.neg, fontSize: 14, fontWeight: '600' }}>Losses −{amount(s.loss)}</Text>
+                </View>
+              ) : null}
               {cat.id === 'property' ? <Muted style={{ marginTop: 4 }}>Net equity {moneyShort(s.net)} after {moneyShort(s.liability)} of loans</Muted> : null}
             </View>
           </Group>

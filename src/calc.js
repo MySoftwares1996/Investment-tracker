@@ -286,9 +286,11 @@ function summarize(list) {
     acc.invested += r.invested;
     acc.current += r.current;
     acc.liability += r.liability || 0;
+    if (r.profit !== undefined) { acc.profit += r.profit; acc.loss += r.loss; }
+    else if (r.invested > 0) { const g = r.current - r.invested; if (g >= 0) acc.profit += g; else acc.loss += -g; }
     if (r.dayChange !== null && r.dayChange !== undefined) { acc.day += r.dayChange; acc.dayHoldings += 1; }
     return acc;
-  }, { invested: 0, current: 0, liability: 0, day: 0, dayHoldings: 0 });
+  }, { invested: 0, current: 0, liability: 0, day: 0, dayHoldings: 0, profit: 0, loss: 0 });
   s.dayPct = s.dayHoldings && s.current - s.day > 0 ? s.day / (s.current - s.day) : null;
   s.gain = s.current - s.invested;
   s.gainPct = s.invested > 0 ? s.gain / s.invested : null;
