@@ -63,7 +63,10 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
         if ((Date.parse(today) - Date.parse(day)) / dayMs > 4) stale.push({ name: it.name, day });
         patches.push({ catId: 'stocks', id: it.id, patch: { currentPrice: chosen.price, symbol: chosen.symbol, priceDate: day, ...(typed ? {} : { symbolAuto: true }) } });
         updated += 1;
-      } catch (e) { failed.push({ name: it.name, why: e.message }); }
+      } catch (e) {
+        const why = /404/.test(e.message) && it.symbol ? `no live quote for ${it.symbol}. Try its 6-digit BSE code (like 500325), or set Live price to Manual only` : e.message;
+        failed.push({ name: it.name, why });
+      }
     });
   }
 

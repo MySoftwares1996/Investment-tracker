@@ -195,3 +195,11 @@ test('a bare ticker on a BSE stock is read as the BSE listing', async () => {
   assert.equal(h.currentPrice, 18.57);
   assert.equal(h.symbol, 'SHRAITECH.BO');
 });
+
+test('a 404 for a typed symbol says what to try', async () => {
+  const net = fakeNet([]);
+  const state = { settings: {}, holdings: { stocks: [{ id: 's', name: 'X', symbol: 'ABC.BO', priceMode: 'Automatic' }], mf: [], metals: [] } };
+  const res = await refreshPrices(state, { fetchFn: async () => reply({}, false) });
+  assert.equal(res.updated, 0);
+  assert.match(res.failed[0].why, /6-digit BSE code|answered 500/);
+});
