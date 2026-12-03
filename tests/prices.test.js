@@ -186,3 +186,12 @@ test('a stock set to Manual only is never touched by the refresh', async () => {
   assert.deepEqual([res.updated, res.failed.length, res.patches.length], [0, 0, 0]);
   assert.equal(net.seen.length, 0);
 });
+
+test('a bare ticker on a BSE stock is read as the BSE listing', async () => {
+  const net = fakeNet([[/chart\/SHRAITECH\.BO/, yq(18.57)]]);
+  const state = { settings: {}, holdings: { stocks: [{ id: 's', name: 'Shradha AI Tech.', exchange: 'BSE', symbol: 'SHRAITECH', currentPrice: 24.66 }], mf: [], metals: [] } };
+  const res = await refreshPrices(state, { fetchFn: net });
+  const h = applyRefresh(state, res).holdings.stocks[0];
+  assert.equal(h.currentPrice, 18.57);
+  assert.equal(h.symbol, 'SHRAITECH.BO');
+});

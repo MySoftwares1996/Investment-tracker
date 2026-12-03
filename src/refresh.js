@@ -48,7 +48,9 @@ async function refreshPrices(state, { which = ['stocks', 'mf', 'metals'], fetchF
           const q = await M.stockQuote(symbol, fetchFn);
           if (fits(q.price)) chosen = q; else rejected = rejected || q;
         };
-        const first = it.symbol || M.toSymbol(it.name);
+        // A bare ticker on a stock whose Exchange is BSE is the BSE listing (SHRAITECH -> SHRAITECH.BO).
+        const bse = (sym) => (it.exchange === 'BSE' && !/\.(NS|BO)$/i.test(String(sym).trim()) ? `${String(sym).trim().toUpperCase().replace(/\s+/g, '')}.BO` : sym);
+        const first = it.symbol ? bse(it.symbol) : M.toSymbol(it.name);
         if (first) { try { await tryQuote(first); } catch (e) { if (it.symbol && !rejected) throw e; } }
         if (!chosen && !it.symbol) {
           for (const c of await M.findStocks(it.name, fetchFn)) { await tryQuote(c.symbol); if (chosen) break; }
